@@ -3010,6 +3010,9 @@
         "restoreOnStart": true,
         "preferredProfile": ""
     },
+    "thermals": {
+        "quietFan": false
+    },
     "voiceSearch": {
         "duration": 5,
         "provider": "auto",

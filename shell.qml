@@ -68,6 +68,8 @@ ShellRoot {
     property var _undoService
     // The community hub answers `inir hub …` from any family; it does nothing until asked.
     property var _hubService
+    // A quiet fan has to be renewed before the firmware watchdog runs out, panel open or not.
+    property var _thermalsService
     property var _niriAnimationPresetsService
     property var _calendarSyncService
     property var _todoService
@@ -89,6 +91,7 @@ ShellRoot {
         root._autostartService = Autostart
         root._undoService = Undo
         root._hubService = Hub
+        root._thermalsService = Thermals
         root._niriAnimationPresetsService = NiriAnimationPresets
         if (!Plugins.flag(Plugins.active, "lazyServices")) {
             root._calendarSyncService = CalendarSync

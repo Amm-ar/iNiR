@@ -1,10 +1,11 @@
 #!/bin/sh
-# Cap the integrated GPU's top clock and switch CPU turbo, for the shell's battery saver. Setup installs a root-owned
+# Cap the integrated GPU's top clock, switch CPU turbo and quiet a ThinkPad fan, for the shell's power settings. Setup installs a root-owned
 # copy that polkit lets an active session run without a password (org.inir.power.set-limits). The files it writes
 # are found here, never passed in; "max" and "on" give back what the hardware allows.
 set -eu
 
-usage() { echo "usage: inir-power-limits gpu <MHz|max> | turbo <on|off> | status" >&2; exit 2; }
+usage() { echo "usage: inir-power-limits gpu <MHz|max> | turbo <on|off> | fan <auto|quiet|keep> | status" >&2; exit 2; }
+fan=/proc/acpi/ibm/fan
 
 # One "max rp0 rpn min" line of files per GPU: i915 names them under the card, xe under each tile's GT.
 gpu_files() {
@@ -25,11 +26,13 @@ turbo_get() {
 }
 
 status() {
+  out=
   gpu=$(gpu_files | head -n 1)
-  if [ -n "$gpu" ]; then set -- $gpu; printf 'gpu=%s/%s' "$(cat "$1")" "$(cat "$2")"; fi
+  if [ -n "$gpu" ]; then set -- $gpu; out="gpu=$(cat "$1")/$(cat "$2")"; fi
   turbo=$(turbo_get)
-  [ -n "$turbo" ] && printf '%sturbo=%s' "${gpu:+ }" "$turbo"
-  echo
+  [ -n "$turbo" ] && out="${out:+$out }turbo=$turbo"
+  [ -r "$fan" ] && out="${out:+$out }fan=$(sed -n 's/^level:[[:space:]]*//p' "$fan")"
+  echo "$out"
 }
 
 [ "$#" -ge 1 ] || usage
@@ -61,6 +64,16 @@ case "$1" in
     else
       echo "no CPU turbo switch" >&2; exit 1
     fi ;;
+  fan)
+    # A fixed level only with the watchdog armed: thinkpad_acpi puts the fan back on auto when it is not renewed.
+    [ "$#" -eq 2 ] || usage
+    grep -q '^commands:.*level' "$fan" 2>/dev/null || { echo "fan control is off (thinkpad_acpi fan_control=1)" >&2; exit 1; }
+    case "$2" in
+      auto) printf 'watchdog 0' > "$fan"; printf 'level auto' > "$fan" ;;
+      quiet) printf 'watchdog 120' > "$fan"; printf 'level 2' > "$fan" ;;
+      keep) printf 'watchdog 120' > "$fan" ;;
+      *) usage ;;
+    esac ;;
   *) usage ;;
 esac
 status

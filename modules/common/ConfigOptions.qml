@@ -374,6 +374,11 @@ JsonAdapter {
         property string preferredProfile: "" // "power-saver" | "balanced" | "performance"
     }
 
+    property JsonObject thermals: JsonObject {
+        // ThinkPads with thinkpad_acpi fan_control=1 and the power helper; the fan goes back to auto when hot.
+        property bool quietFan: false
+    }
+
     property JsonObject hub: JsonObject {
         // Extra community hub indexes (URLs or local paths to an index.json); the official hub is always read.
         property list<string> sources: []

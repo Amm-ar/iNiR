@@ -4122,6 +4122,33 @@
    ]
   },
   {
+   "name": "thermals",
+   "family": "shared",
+   "description": "Temperatures and fan; a quiet fan on ThinkPads with thinkpad_acpi fan_control=1.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "status",
+     "args": [],
+     "description": "Print the CPU and SSD temperature, the fan speed and whether the quiet fan is on",
+     "values": []
+    },
+    {
+     "name": "quiet",
+     "args": [
+      "state"
+     ],
+     "description": "Quiet fan: `on`, `off` or `toggle`",
+     "values": [
+      "on",
+      "off",
+      "toggle"
+     ]
+    }
+   ]
+  },
+  {
    "name": "tiling",
    "family": "shared",
    "description": "Tiling layout overlay. Pick or cycle through tiling presets for the current workspace.",
