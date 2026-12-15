@@ -113,6 +113,10 @@ Singleton {
                 property string provider: "yandere"
             }
 
+            property JsonObject mobile: JsonObject {
+                property string returnMode: "" // network mode to go back to after a USSD code on 3G
+            }
+
             property JsonObject idle: JsonObject {
                 property bool inhibit: false
             }

@@ -360,6 +360,22 @@ Item {
         }
         NSegmented {
             width: parent.width
+            visible: MobileData.radioOn && MobileData.modes.length > 1 && MobileData.modes.length <= 4
+            enabled: !MobileData.busy
+            opacity: enabled ? 1 : 0.5
+            options: MobileData.modes.map(m => ({ value: m.id, label: m.label }))
+            current: MobileData.mode
+            onPicked: value => { if (value !== MobileData.mode) MobileData.setMode(value) }
+        }
+        // More than fit side by side: the window lists them.
+        NButton {
+            width: parent.width
+            visible: MobileData.radioOn && MobileData.modes.length > 4
+            label: Translation.tr("Network mode") + " · " + (MobileData.modes.find(m => m.id === MobileData.mode)?.label ?? "")
+            onClicked: { NihilState.dismiss(); MobileMessages.open("data") }
+        }
+        NSegmented {
+            width: parent.width
             visible: MobileData.slotCount > 1
             enabled: MobileData.slotsSelectable && !MobileData.busy
             accessibleName: Translation.tr("SIM slot")

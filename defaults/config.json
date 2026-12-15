@@ -3016,7 +3016,8 @@
     },
     "mobile": {
         "trayIcon": true,
-        "savedCodes": []
+        "savedCodes": [],
+        "networkMode": ""
     },
     "touch": {
         "swipeNotifications": true,

@@ -395,6 +395,7 @@ JsonAdapter {
     property JsonObject mobile: JsonObject {
         property bool trayIcon: true // in styles without a mobile button of their own
         property list<var> savedCodes: [] // USSD: [{ name, code }]
+        property string networkMode: "" // "4g-only", "prefer-4g"…; empty leaves the modem as it is
     }
 
     property JsonObject thermals: JsonObject {

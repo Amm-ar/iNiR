@@ -111,6 +111,35 @@ Item {
                 }
             }
 
+            StyledText {
+                visible: choices.visible
+                text: Translation.tr("Network mode")
+                color: Appearance.colors.colSubtext
+            }
+            Flow {
+                id: choices
+                width: parent.width
+                visible: MobileData.radioOn && MobileData.modes.length > 1
+                spacing: 8
+                Repeater {
+                    model: MobileData.modes
+                    MobileButton {
+                        required property var modelData
+                        label: modelData.label
+                        toggled: MobileData.mode === modelData.id
+                        enabled: !MobileData.busy
+                        onClicked: if (!toggled) MobileData.setMode(modelData.id)
+                    }
+                }
+            }
+            StyledText {
+                visible: choices.visible
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: Translation.tr("Changing it interrupts mobile data for a moment.")
+                color: Appearance.colors.colSubtext
+            }
+
             Row {
                 visible: MobileData.slotCount > 1
                 spacing: 8

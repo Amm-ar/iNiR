@@ -223,7 +223,8 @@ class Mobile:
                       lambda _: emit(ussd="done", text=answer))
         emit(ussd="waiting", text="")
         self.call(modem, USSD, method, GLib.Variant("(s)", (text,)), answered,
-                  lambda e: emit(ussd="error", text=e), 120)
+                  # The modem itself says no, before any network: on 4G alone it may have no way to send a code.
+                  lambda e: emit(ussd="error", text=e, refused="not supported" in e.lower()), 120)
 
     def ussd_cancel(self):
         if self.modem:

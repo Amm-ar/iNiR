@@ -62,11 +62,91 @@ Singleton {
     function validCode(code: string): bool { return /^[*#][0-9*#]{1,60}$/.test(code) && code.endsWith("#") }
     function dial(code: string): void {
         if (!root.validCode(code) || root.ussdState === "waiting") return
+        root._withdraw()
         root.ussdCode = code
         root._tell({ op: "ussd", text: code })
     }
     function answer(text: string): void { if (text.length > 0) root._tell({ op: "ussd-reply", text: text }) }
     function hangUp(): void { root._tell({ op: "ussd-cancel" }) }
+    // ─── A code the modem refuses on 4G ───
+    // Asked about, never done unasked: 3G for this one code, then the mode there was before.
+    property string offeredMode: ""
+    property bool switching: false
+    property bool _redialled: false
+    function _refused(): void {
+        const mode = MobileData.modes.find(m => m.id === "3g-only") ?? MobileData.modes.find(m => m.id === "prefer-3g")
+        if (root._redialled || !mode || MobileData.busy || MobileData.mode === mode.id || MobileData.technology === "3G") return
+        root.offeredMode = mode.id
+        const now = MobileData.modes.find(m => m.id === MobileData.mode)?.label ?? ""
+        asker.command = ["notify-send", "-p", "-a", Translation.tr("USSD codes"), "-i", "network-cellular", "-A", "yes=" + Translation.tr("Yes"), "-A", "no=" + Translation.tr("No"), "--",
+            Translation.tr("Switch to 3G for %1?").arg(root.ussdCode),
+            Translation.tr("The modem refused this code on 4G. Mobile data pauses for a moment, then the modem goes back to: %1.").arg(now)]
+        asker.running = true
+    }
+    function acceptOffer(): void {
+        const mode = root.offeredMode
+        root._withdraw()
+        if (mode.length === 0 || MobileData.busy || root.ussdState === "waiting") return
+        root.ussdState = "waiting"
+        root.switching = true
+        MobileData.borrowMode(mode)
+        patience.restart()
+    }
+    function _withdraw(): void {
+        root.offeredMode = ""
+        asker.running = false
+        if (asker.card > 0) Notifications.discardNotification(asker.card)
+        asker.card = 0
+    }
+    Process {
+        id: asker
+        property int card: 0
+        stdout: SplitParser {
+            onRead: line => {
+                if (/^\d+$/.test(line)) asker.card = Number(line) + Notifications.idOffset
+                else if (line === "yes") root.acceptOffer()
+                else if (line === "no") root._withdraw()
+            }
+        }
+    }
+    // On 3G at last: the code again.
+    readonly property bool _on3g: root.switching && !MobileData.busy && MobileData.technology === "3G" && ["registered", "connected"].includes(MobileData.state)
+    on_On3gChanged: if (root._on3g) Qt.callLater(root._redial)
+    function _redial(): void {
+        if (!root.switching) return
+        patience.stop()
+        root.switching = false
+        root._redialled = true
+        root._tell({ op: "ussd", text: root.ussdCode })
+    }
+    Timer {
+        id: patience
+        interval: 75000
+        onTriggered: root._giveUp(Translation.tr("No 3G network was found here."))
+    }
+    Connections {
+        target: MobileData
+        enabled: root.switching
+        function onBusyChanged(): void { if (!MobileData.busy && MobileData.error.length > 0) root._giveUp(MobileData.error) }
+    }
+    function _giveUp(why: string): void {
+        patience.stop()
+        root.switching = false
+        root.ussdState = "error"
+        root.ussdText = why
+        MobileData.returnMode()
+    }
+    // Back once the network has nothing more to ask, or nobody answers it.
+    Timer {
+        interval: root.ussdState === "reply" ? 180000 : 2000
+        running: root._redialled && root.ussdState !== "waiting"
+        onTriggered: {
+            if (root.ussdState === "reply") root.hangUp()
+            root._redialled = false
+            MobileData.returnMode()
+        }
+    }
+
     function saveCode(name: string, code: string): void {
         if (!root.validCode(code)) return
         Config.setNestedValue("mobile.savedCodes", root.savedCodes.filter(c => c.code !== code).concat([{ name: name.trim() || code, code: code }]))
@@ -128,7 +208,11 @@ Singleton {
         if (e.messages) root.messages = e.messages
         if (e.modem !== undefined) root.modemReady = e.modem
         if (e.error) root.error = e.error
-        if (e.ussd) { root.ussdState = e.ussd; root.ussdText = e.text }
+        if (e.ussd && !root.switching) {
+            root.ussdState = e.ussd
+            root.ussdText = e.refused ? Translation.tr("The modem refused this code.") : e.text
+            if (e.refused) root._refused()
+        }
         if (e.tray === "open") MobileData.panelRequested()
         if (e.tray === "messages") root.open("messages")
         if (e.new) root._announce(e.new)

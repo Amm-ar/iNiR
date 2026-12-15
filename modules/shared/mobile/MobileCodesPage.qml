@@ -111,10 +111,17 @@ Item {
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             color: root.state_ === "error" ? Appearance.colors.colError : Appearance.colors.colOnLayer1
-                            text: root.busy ? Translation.tr("Waiting for the network…")
+                            text: MobileMessages.switching ? Translation.tr("Switching to 3G…") : root.busy ? Translation.tr("Waiting for the network…")
                                 : !MobileMessages.modemReady ? Translation.tr("The modem is not ready")
                                 : root.state_ === "idle" ? Translation.tr("What the network answers shows here.")
                                 : MobileMessages.ussdText || Translation.tr("The network sent an empty answer.")
+                        }
+                        MobileButton {
+                            visible: MobileMessages.offeredMode.length > 0
+                            glyph: "swap_vert"
+                            label: Translation.tr("Switch to 3G for this code")
+                            strong: true
+                            onClicked: MobileMessages.acceptOffer()
                         }
                         Row {
                             visible: root.asking

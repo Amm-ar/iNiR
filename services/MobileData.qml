@@ -29,6 +29,8 @@ Singleton {
     property bool roaming: false
     property string technology: ""  // 5G, 4G, 3G, 2G
     property int signal: 0
+    property var modes: []          // { id, label, allowed, preferred }: the network modes this modem offers
+    property string mode: ""        // id of the one in use: "4g-only", "prefer-4g"…
     property int slot: 1
     property int slotCount: 0
 
@@ -105,6 +107,14 @@ Singleton {
             root.recover()
             return "restarting the modem"
         }
+        /// Choose the network mode, such as `4g-only` or `prefer-4g`; anything else prints the mode in use and the choices
+        function mode(mode: string): string {
+            const m = root.modes.find(m => m.id === String(mode ?? "").trim().toLowerCase())
+            if (!m) return `${root.mode || "unknown"}; choices: ${root.modes.map(m => m.id).join(", ") || "none"}`
+            if (root.busy || root.borrowedMode.length > 0) return "the modem is busy"
+            root.setMode(m.id)
+            return m.id
+        }
         /// Use a SIM slot by number, or `rescan` after changing the card
         function sim(slot: string): string {
             const s = String(slot ?? "").trim()
@@ -132,7 +142,7 @@ Singleton {
             "[ -n \"$(ls /sys/class/wwan /sys/class/usbmisc 2>/dev/null | grep -E 'wwan|cdc-wdm')\" ] || exit 0; echo 'x.hardware : yes'; " +
             "echo \"x.radio : $(nmcli radio wwan)\"; " +
             "m=$(timeout 10 mmcli -m any -K 2>/dev/null); " +
-            "echo \"$m\" | grep -E '^modem\\.(generic\\.(state|state-failed-reason|unlock-required|signal-quality\\.value|access-technologies\\.value.*|primary-sim-slot|sim-slots\\.length)|3gpp\\.(operator-name|registration-state)) *:'; " +
+            "echo \"$m\" | grep -E '^modem\\.(generic\\.(state|state-failed-reason|unlock-required|signal-quality\\.value|supported-modes\\.value.*|current-modes|access-technologies\\.value.*|primary-sim-slot|sim-slots\\.length)|3gpp\\.(operator-name|registration-state)) *:'; " +
             "timeout 10 mmcli -i any -K 2>/dev/null | grep -E '^sim\\.properties\\.operator-(code|name) *:'; " +
             "nmcli -t -f TYPE,DEVICE,STATE,CON-UUID device | sed -n 's/^gsm:/x.device : /p'; " +
             "i=$(echo \"$m\" | sed -n 's/^modem\\.generic\\.ports\\.value.*: \\([^ ]*\\) (net).*/\\1/p' | head -n 1); " +
@@ -143,7 +153,7 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: root._parse(String(text ?? "")) }
     }
     function _parse(text: string): void {
-        const v = {}, tech = [], profiles = []
+        const v = {}, tech = [], profiles = [], modes = []
         for (const line of text.split("\n")) {
             const at = line.indexOf(":")
             if (at < 0) continue
@@ -152,6 +162,7 @@ Singleton {
                 const [uuid, code, apn, ...name] = value.split("|")
                 profiles.push({ uuid: uuid, code: code, apn: apn, name: name.join("|") })
             } else if (key.startsWith("modem.generic.access-technologies.value")) tech.push(value)
+            else if (key.startsWith("modem.generic.supported-modes.value")) modes.push(root._mode(value))
             else v[key] = value
         }
         root.helperInstalled = v["x.helper"] === "yes"
@@ -170,6 +181,9 @@ Singleton {
         root.simCode = v["sim.properties.operator-code"] ?? ""
         const t = tech.join(",")
         root.technology = /5gnr/.test(t) ? "5G" : /lte/.test(t) ? "4G" : /umts|hs[dpu]/.test(t) ? "3G" : /gsm|gprs|edge/.test(t) ? "2G" : ""
+        const using = root._mode(v["modem.generic.current-modes"] ?? "")
+        root.mode = using?.id ?? ""
+        root._readModes(modes, using)
         const [dev, state, uuid] = (v["x.device"] ?? "").split(":")
         root.device = dev ?? ""
         root.deviceState = state ?? ""
@@ -179,6 +193,7 @@ Singleton {
         root.sentBytes = bytes[1] || 0
         if (JSON.stringify(profiles) !== JSON.stringify(root.profiles)) root.profiles = profiles
         root._followSim()
+        root._followMode()
         root._watchModem()
     }
 
@@ -229,6 +244,86 @@ Singleton {
         if (root._corrected === key) return
         root._corrected = key
         root._run(["nmcli", "--wait", "45", "connection", "up", "uuid", fit.uuid])
+    }
+
+    // ─── Network mode ───
+    // "allowed: 3g, 4g; preferred: 4g", as ModemManager writes it
+    function _mode(text: string): var {
+        const found = /^allowed: (.+); preferred: (\w+)$/.exec(text)
+        if (!found) return null
+        const allowed = found[1].split(", "), preferred = found[2] === "none" ? "" : found[2]
+        if (!allowed.every(g => /^\dg$/.test(g))) return null
+        const one = preferred || (allowed.length === 1 ? allowed[0] : ""), name = one.toUpperCase()
+        const mean = allowed.reduce((sum, g) => sum + parseInt(g), 0) / allowed.length
+        return { id: preferred ? "prefer-" + one : one ? one + "-only" : allowed.join("+"), allowed: allowed, preferred: preferred,
+            label: preferred ? Translation.tr("Prefer %1").arg(name) : one ? Translation.tr("%1 only").arg(name) : allowed.join(" + ").toUpperCase(),
+            rank: one ? parseInt(one) * 0.6 + mean * 0.4 : mean }
+    }
+    // Of several that prefer the same network, the one in use or else the widest.
+    function _readModes(found: var, using: var): void {
+        const kept = {}
+        for (const m of found.filter(m => m !== null))
+            if (!kept[m.id] || m.allowed.length > kept[m.id].allowed.length) kept[m.id] = m
+        if (using && kept[using.id]) kept[using.id] = using
+        const modes = Object.values(kept).sort((a, b) => b.rank - a.rank)
+        if (JSON.stringify(modes) !== JSON.stringify(root.modes)) root.modes = modes
+    }
+    // A modem can forget the mode when it loses power: a chosen one is set again, once each time the modem appears.
+    property bool _modeSettled: false
+    function _followMode(): void {
+        if (root.mode.length === 0) { root._modeSettled = false; return }
+        if (root.busy || !root.radioOn || !Persistent.ready || root.borrowedMode.length > 0) return
+        const back = Persistent.states?.mobile?.returnMode ?? ""
+        if (back.length > 0) {
+            if (root.mode === back || root._returns >= 5) { Persistent.states.mobile.returnMode = ""; root._returns = 0; return }
+            if (Date.now() - root._lastReturn < 20000) return
+            root._lastReturn = Date.now()
+            root._returns++
+            root._applyMode(back, root._dataBefore)
+            return
+        }
+        if (root._modeSettled || !["registered", "connected"].includes(root.state)) return
+        root._modeSettled = true
+        const wanted = Config.options?.mobile?.networkMode ?? ""
+        if (wanted.length > 0 && wanted !== root.mode) root._applyMode(wanted, root.connected ? root.activeProfile : "")
+    }
+    // Another mode for a moment. The one to go back to is kept on disk, so a restart of the shell goes back too.
+    property string borrowedMode: ""
+    property string _dataBefore: ""
+    property real _lastReturn: 0
+    property int _returns: 0
+    function borrowMode(id: string): void {
+        if (root.busy || root.borrowedMode.length > 0 || root.mode.length === 0) return
+        if (!(Persistent.states?.mobile?.returnMode ?? "")) Persistent.states.mobile.returnMode = root.mode
+        root._dataBefore = root.connected ? root.activeProfile : ""
+        root.borrowedMode = id
+        root.watchers++
+        root._applyMode(id, "")
+    }
+    function returnMode(): void {
+        if (root.borrowedMode.length === 0) return
+        root.borrowedMode = ""
+        root.watchers--
+        root._lastReturn = 0
+        root._returns = 0
+        root.refresh()
+    }
+    function setMode(id: string): void {
+        if (root.busy || root.borrowedMode.length > 0 || !root.modes.some(m => m.id === id)) return
+        Persistent.states.mobile.returnMode = ""
+        Config.setNestedValue("mobile.networkMode", id)
+        root._modeSettled = true
+        if (id !== root.mode) root._applyMode(id, root.connected ? root.activeProfile : "")
+    }
+    // The modem leaves the network for a moment; data that does not come back by itself is connected again.
+    function _applyMode(id: string, profile: string): void {
+        const m = root.modes.find(m => m.id === id)
+        if (!m) return
+        root._run(["/bin/sh", "-c",
+            "mmcli --timeout=60 -m any --set-allowed-modes=\"$1\" ${2:+--set-preferred-mode=\"$2\"} >/dev/null || exit 1; [ -n \"$3\" ] || exit 0; " +
+            "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; nmcli -t -f TYPE,STATE device | grep -qx gsm:connected && exit 0; done; " +
+            "exec nmcli --wait 45 connection up uuid \"$3\"",
+            "mode", m.allowed.join("|"), m.preferred, profile])
     }
 
     // ─── Actions ───
