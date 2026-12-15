@@ -66,7 +66,8 @@ Item {
             // size but drew nowhere, and a new namespace makes a new surface.
             WlrLayershell.namespace: dock.vertical ? "quickshell:nihil-dock-side" : "quickshell:nihil-dock"
             WlrLayershell.layer: WlrLayer.Top
-            exclusiveZone: dock.visibility === "always" && !GlobalStates.widgetEditMode && !GameMode.hasFullscreenOnOutput(dock.output) ? dock.depth : 0
+            // Kept under a fullscreen window, like the bar's room (StageScreen.qml).
+            exclusiveZone: dock.visibility === "always" && !GlobalStates.widgetEditMode ? dock.depth : 0
             anchors {
                 bottom: dock.edge === "bottom" || dock.vertical
                 top: dock.vertical

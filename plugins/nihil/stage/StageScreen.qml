@@ -84,10 +84,11 @@ Scope {
         || ((stage.interactive || stage.overviewHere || osd.wanted || banners.wanted) && stage.fullscreen
             && !(NiriService.inOverview && CompositorConfig.overviewTopTakesKeys))
 
-    // Holds the bar's room while the surface itself stays clear of the desktop's layout.
+    // Holds the bar's room while the surface itself stays clear of the desktop's layout. Kept under a fullscreen window:
+    // without it a maximized window leaving fullscreen still fills the screen, and passes for fullscreen forever.
     PanelWindow {
         screen: stage.modelData
-        visible: stage.barOn && stage.visibility === "always" && !stage.fullscreen && !GlobalStates.widgetEditMode
+        visible: stage.barOn && stage.visibility === "always" && !GlobalStates.widgetEditMode
         color: "transparent"
         exclusionMode: ExclusionMode.Normal
         exclusiveZone: NihilStyle.barSpace
