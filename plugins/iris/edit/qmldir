@@ -1,0 +1,18 @@
+module qs.modules.iris.edit
+IrisEditBar 1.0 IrisEditBar.qml
+IrisWidgetBar 1.0 IrisWidgetBar.qml
+singleton IrisEditHistory 1.0 IrisEditHistory.qml
+IrisThemeCard 1.0 IrisThemeCard.qml
+IrisThemeStage 1.0 IrisThemeStage.qml
+IrisPieceLibrary 1.0 IrisPieceLibrary.qml
+IrisEditRows 1.0 IrisEditRows.qml
+IrisSheetRows 1.0 IrisSheetRows.qml
+IrisPresetTile 1.0 IrisPresetTile.qml
+IrisEditDesk 1.0 IrisEditDesk.qml
+IrisEditWallpaperStrip 1.0 IrisEditWallpaperStrip.qml
+IrisEditStage 1.0 IrisEditStage.qml
+IrisWidgetOutfit 1.0 IrisWidgetOutfit.qml
+IrisPresetGallery 1.0 IrisPresetGallery.qml
+IrisEditOptions 1.0 IrisEditOptions.qml
+IrisEditPresets 1.0 IrisEditPresets.qml
+IrisEditSearch 1.0 IrisEditSearch.qml
