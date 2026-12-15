@@ -3032,7 +3032,11 @@
             "edgeTop": "dashboard",
             "edgeBottom": "overview",
             "edgeLeft": "none",
-            "edgeRight": "controls"
+            "edgeRight": "controls",
+            "pinch3": "overview",
+            "pinch4": "allWindows",
+            "pinch5": "allWindows",
+            "spread": "none"
         }
     },
     "voiceSearch": {

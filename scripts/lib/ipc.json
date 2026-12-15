@@ -59,6 +59,33 @@
    ]
   },
   {
+   "name": "allWindows",
+   "family": "shared",
+   "description": "Every window of every workspace at once, a block for each workspace.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "toggle",
+     "args": [],
+     "description": "Open or close it",
+     "values": []
+    },
+    {
+     "name": "open",
+     "args": [],
+     "description": "Open it",
+     "values": []
+    },
+    {
+     "name": "close",
+     "args": [],
+     "description": "Close it",
+     "values": []
+    }
+   ]
+  },
+  {
    "name": "altSwitcher",
    "family": "shared",
    "description": "Alt+Tab window switcher. Works across workspaces, unlike some other implementations we won't name.",
@@ -4370,7 +4397,7 @@
   {
    "name": "touch",
    "family": "shared",
-   "description": "Touchscreen swipes: several fingers anywhere, one finger from an edge.",
+   "description": "Touchscreen swipes and pinches: several fingers anywhere, one finger from an edge.",
    "notes": "",
    "example": "",
    "functions": [

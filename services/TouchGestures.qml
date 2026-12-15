@@ -4,10 +4,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs
 import qs.modules.common
 
 // Swipes on a touchscreen, read by lisgd: several fingers anywhere, or one finger in from a screen edge (config
-// touch.gestures). Niri's own gestures cover the touchpad only.
+// touch.gestures). Pinches of three fingers or more are read by scripts/touch/inir-pinch. Niri's own gestures cover the
+// touchpad only.
 Singleton {
     id: root
 
@@ -31,7 +33,12 @@ Singleton {
         workspaceNext: () => NiriService.focusWorkspaceDown(),
         workspacePrevious: () => NiriService.focusWorkspaceUp(),
         // A family's hot edge may have toggled it as the finger came down: then the swipe leaves it be.
-        overview: () => { if (Date.now() - root._overviewAt > 1500) root._shell(["taskview", "toggle"]) },
+        overview: () => {
+            if (!root._pinched && Date.now() - root._overviewAt <= 1500) return
+            GlobalStates.allWindowsOpen = false
+            root._shell(["taskview", "toggle"])
+        },
+        allWindows: () => GlobalStates.allWindowsOpen = !GlobalStates.allWindowsOpen,
         launcher: () => root._shell(["overview", "toggle"]),
         dashboard: () => root._shell(["dashboard", "toggle"]),
         controls: () => root._shell(["controlPanel", "toggle"]),
@@ -77,11 +84,46 @@ Singleton {
     }
     Process {
         id: daemon
-        stdout: SplitParser { onRead: line => root.run(String(line).trim()) }
+        // A pinch can look like a swipe of some of its fingers: it has been answered already.
+        stdout: SplitParser { onRead: line => { if (!root._pinched && Date.now() - root._pinchedAt > 300) root.run(String(line).trim()) } }
         // The screen left (undocked, suspended) or lisgd failed: look for it again, not in a hurry.
         onExited: if (root.command.length > 0 && !start.running) again.restart()
     }
     Timer { id: again; interval: 5000; onTriggered: root.detect() }
+
+    // ─── Pinches ───
+    property bool _pinched: false // from the moment one is recognised until its fingers are lifted
+    property real _pinchedAt: 0
+    readonly property var pinchCommand: {
+        const o = root.options
+        if (!root.available || !(o?.enable ?? true) || !Config.ready) return []
+        if (![o?.pinch3, o?.pinch4, o?.pinch5, o?.spread].some(action => Object.keys(root.actions).includes(String(action)))) return []
+        return [Quickshell.shellPath("scripts/touch/inir-pinch"), root.device, o?.distance ?? "medium"]
+    }
+    onPinchCommandChanged: { pincher.running = false; startPinch.restart() }
+    Timer {
+        id: startPinch
+        interval: 400
+        onTriggered: {
+            if (root.pinchCommand.length === 0) return
+            pincher.command = root.pinchCommand
+            pincher.running = true
+        }
+    }
+    function _pinch(line: string): void {
+        const [way, count] = line.split(" ")
+        if (way === "end") { root._pinched = false; root._pinchedAt = Date.now(); return }
+        root._pinched = true
+        root.run(String((way === "out" ? root.options?.spread : root.options?.[`pinch${Math.min(5, Number(count))}`]) ?? "none"))
+    }
+    Process {
+        id: pincher
+        stdout: SplitParser { onRead: line => root._pinch(String(line).trim()) }
+        onExited: {
+            root._pinched = false
+            if (root.pinchCommand.length > 0 && !startPinch.running) again.restart()
+        }
+    }
 
     Component.onCompleted: root.detect()
     function detect(): void { finder.running = true }
@@ -95,19 +137,19 @@ Singleton {
                 root.installed = lines.includes("lisgd")
                 root.device = lines.find(l => l.startsWith("/dev/")) ?? ""
                 if (root.command.length > 0 && !daemon.running) start.restart()
+                if (root.pinchCommand.length > 0 && !pincher.running) startPinch.restart()
             }
         }
     }
 
-    /// Touchscreen swipes: several fingers anywhere, one finger from an edge.
+    /// Touchscreen swipes and pinches: several fingers anywhere, one finger from an edge.
     IpcHandler {
         target: "touch"
 
         /// Print the touchscreen, whether swipes are read and the last action
         function status(): string {
             if (!root.available) return "no touchscreen"
-            if (!root.installed) return `touchscreen ${root.device}, install lisgd for swipes`
-            return `touchscreen ${root.device}, swipes ${daemon.running ? "on" : "off"}` + (root.lastAction ? `, last ${root.lastAction}` : "")
+            return `touchscreen ${root.device}, swipes ${!root.installed ? "need lisgd" : daemon.running ? "on" : "off"}, pinches ${pincher.running ? "on" : "off"}` + (root.lastAction ? `, last ${root.lastAction}` : "")
         }
         /// Look for a touchscreen again
         function rescan(): void { root.detect() }

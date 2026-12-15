@@ -99,6 +99,9 @@ Singleton {
     signal orbitNavigateRequested(int direction)
     signal pillSurfaceCommand(string command, string surface)
     property bool altSwitcherOpen: false
+    property bool allWindowsOpen: false
+    property bool allWindowsLoaded: false // while it fades out too
+    onAllWindowsOpenChanged: if (allWindowsOpen) allWindowsLoaded = true
     signal altSwitcherCommand(string command)
     property int activeContextMenuCount: 0
     property var activeContextMenu: null

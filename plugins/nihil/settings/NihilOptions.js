@@ -74,7 +74,7 @@ function compositorGroup(title, group) {
 function swipe(key, label, fallback) {
     return system("touch.gestures." + key, label, "choice", fallback, { when: "touch.gestures.enable", options: [
         ["none", "Nothing"], ["windowNext", "Next app"], ["windowPrevious", "Previous app"], ["workspaceNext", "Next workspace"],
-        ["workspacePrevious", "Previous workspace"], ["overview", "Overview"], ["launcher", "Launcher"], ["dashboard", "Dashboard"],
+        ["workspacePrevious", "Previous workspace"], ["overview", "Overview"], ["allWindows", "All windows"], ["launcher", "Launcher"], ["dashboard", "Dashboard"],
         ["controls", "Quick controls"], ["keyboard", "On-screen keyboard"]
     ] })
 }
@@ -420,19 +420,25 @@ var pages = [
         ]
     },
     {
-        id: "touch", when: "#touchscreen", summary: "Swipes on the touchscreen and what they do", title: "Touch", glyph: "touch_app",
+        id: "touch", when: "#touchscreen", summary: "Swipes and pinches on the touchscreen and what they do", title: "Touch", glyph: "touch_app",
         sections: [
             { title: "Notifications", rows: [
                 system("touch.swipeNotifications", "Swipe notifications away", "switch", true, { note: "Sideways, with a finger or a held pointer" })
             ] },
             { title: "Swipes", rows: [
-                system("touch.gestures.enable", "Swipe gestures", "switch", true),
+                system("touch.gestures.enable", "Swipes and pinches", "switch", true),
                 system("touch.gestures.fingers", "Fingers", "choice", 3, { options: [[2, "Two"], [3, "Three"], [4, "Four"]], when: "touch.gestures.enable", note: "Two also scroll and zoom in apps" }),
-                system("touch.gestures.distance", "How far to swipe", "choice", "medium", { options: [["short", "Short"], ["medium", "Medium"], ["long", "Long"]], when: "touch.gestures.enable" }),
+                system("touch.gestures.distance", "How far to move", "choice", "medium", { options: [["short", "Short"], ["medium", "Medium"], ["long", "Long"]], when: "touch.gestures.enable" }),
                 swipe("swipeLeft", "Swipe left", "windowNext"),
                 swipe("swipeRight", "Swipe right", "windowPrevious"),
                 swipe("swipeUp", "Swipe up", "workspaceNext"),
                 swipe("swipeDown", "Swipe down", "workspacePrevious")
+            ] },
+            { title: "Bring the fingers together", rows: [
+                swipe("pinch3", "Three fingers", "overview"),
+                swipe("pinch4", "Four fingers", "allWindows"),
+                swipe("pinch5", "Five fingers", "allWindows"),
+                swipe("spread", "Spread three or more", "none")
             ] },
             { title: "One finger from an edge", rows: [
                 swipe("edgeTop", "Down from the top", "dashboard"),

@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Pinches of three fingers or more on a touchscreen, which lisgd does not read. For services/TouchGestures.qml.
+
+inir-pinch DEVICE [short|medium|long]
+
+Prints "in N" or "out N" as soon as N fingers have come together or spread far enough, then "end" once all are lifted.
+Only reads the device: apps and the compositor still get every touch.
+"""
+import fcntl
+import math
+import os
+import select
+import struct
+import sys
+
+EVENT = struct.Struct("llHHi")
+EV_SYN, EV_ABS = 0, 3
+SYN_REPORT, SYN_DROPPED = 0, 3
+SLOT, X, Y, TRACKING = 0x2F, 0x35, 0x36, 0x39
+CLOSER = {"short": 0.8, "medium": 0.68, "long": 0.52}  # how much of the first spread is left
+
+
+def scale(device, axis):
+    """Units per millimetre; a panel that does not say is taken as 300 mm wide."""
+    data = bytearray(24)
+    try:
+        fcntl.ioctl(device, 0x80184540 + axis, data)
+    except OSError:
+        return 11
+    _, low, high, _, _, resolution = struct.unpack("6i", data)
+    return resolution or max(1, (high - low) / 300)
+
+
+class Pinch:
+    def __init__(self, closer, say):
+        self.closer, self.say = closer, say
+        self.start, self.count, self.over, self.fired = None, 0, False, False
+
+    def frame(self, points):
+        if not points:
+            if self.fired:
+                self.say("end")
+            self.start, self.count, self.over, self.fired = None, 0, False, False
+            return
+        if self.over:
+            return
+        if len(points) > self.count:  # one more finger down: measured from here
+            self.count = len(points)
+            self.start = self.now = self.measure(points)
+            return
+        if len(points) < self.count:  # lifted, or two so close that the panel sees one
+            if self.count >= 3:
+                self.judge((1 + self.closer) / 2)
+                self.over = True
+            else:
+                self.count, self.start = len(points), self.measure(points)
+            return
+        self.now = self.measure(points)
+        if self.count >= 3:
+            self.judge(self.closer)
+
+    @staticmethod
+    def measure(points):
+        x, y = (sum(axis) / len(points) for axis in zip(*points))
+        return x, y, sum(math.hypot(px - x, py - y) for px, py in points) / len(points)
+
+    def judge(self, closer):
+        (x0, y0, wide), (x, y, now) = self.start, self.now
+        change = abs(now - wide)
+        if change < 6 or math.hypot(x - x0, y - y0) > 2 * change:  # in millimetres; a hand that travels is a swipe
+            return
+        if now <= wide * closer:
+            way = "in"
+        elif now >= wide / closer and change >= 10:
+            way = "out"
+        else:
+            return
+        self.over = self.fired = True
+        self.say(f"{way} {self.count}")
+
+
+def main():
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
+    device = os.open(sys.argv[1], os.O_RDONLY)
+    wide, high = scale(device, X), scale(device, Y)
+    pinch = Pinch(CLOSER.get(sys.argv[2] if len(sys.argv) == 3 else "medium", CLOSER["medium"]), lambda text: print(text, flush=True))
+    fingers, slot, skip = {}, 0, False
+    poll = select.poll()
+    poll.register(device, select.POLLIN)
+    poll.register(sys.stdout.fileno(), select.POLLERR)  # the shell is gone
+    while True:
+        ready = dict(poll.poll())
+        if ready.get(sys.stdout.fileno()):
+            return
+        data = os.read(device, EVENT.size * 64)
+        if not data:
+            return
+        for _, _, kind, code, value in EVENT.iter_unpack(data):
+            if kind == EV_SYN and code == SYN_DROPPED:  # events were lost: forget the fingers until they move again
+                fingers.clear()
+                skip = True
+            elif kind == EV_SYN and code == SYN_REPORT:
+                if skip:
+                    skip = False
+                    pinch.over = True
+                pinch.frame([(x / wide, y / high) for x, y in fingers.values() if x is not None and y is not None])
+            elif kind != EV_ABS or skip:
+                continue
+            elif code == SLOT:
+                slot = value
+            elif code == TRACKING:
+                if value < 0:
+                    fingers.pop(slot, None)
+                else:
+                    fingers[slot] = [None, None]
+            elif code in (X, Y) and slot in fingers:
+                fingers[slot][code == Y] = value
+
+
+try:
+    main()
+except (KeyboardInterrupt, BrokenPipeError):
+    pass

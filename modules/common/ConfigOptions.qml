@@ -389,6 +389,10 @@ JsonAdapter {
             property string edgeBottom: "overview"
             property string edgeLeft: "none"
             property string edgeRight: "controls"
+            property string pinch3: "overview"
+            property string pinch4: "allWindows"
+            property string pinch5: "allWindows"
+            property string spread: "none" // three fingers or more
         }
     }
 

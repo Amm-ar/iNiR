@@ -647,6 +647,17 @@ ShellRoot {
         function open(): void { GlobalStates.searchOpen = true }
     }
 
+    /// Every window of every workspace at once, a block for each workspace.
+    IpcHandler {
+        target: "allWindows"
+        /// Open or close it
+        function toggle(): void { GlobalStates.allWindowsOpen = !GlobalStates.allWindowsOpen }
+        /// Open it
+        function open(): void { GlobalStates.allWindowsOpen = true }
+        /// Close it
+        function close(): void { GlobalStates.allWindowsOpen = false }
+    }
+
     // Shared verbs: the active family answers first (GlobalStates.familyVerbs), Material's behaviour otherwise.
     /// Compatibility entry point for task navigation. On Waffle it opens the Waffle Task View; on ii/Niri it routes
     /// to Orbit.
@@ -880,6 +891,7 @@ ShellRoot {
     LazyLoader { active: Config.ready && LivePins.supported && LivePins.pins.some(pin => pin.onTop); source: "modules/shared/livePins/LivePinLayer.qml" }
     LazyLoader { active: Config.ready && LivePins.framing; source: "modules/shared/livePins/LivePinFramer.qml" }
     // A hidden window per screen otherwise, for a lookup most people never make.
+    LazyLoader { active: Config.ready && GlobalStates.allWindowsLoaded; source: "modules/shared/allWindows/AllWindows.qml" }
     LazyLoader { active: Config.ready && MobileMessages.windowOpen; source: "modules/shared/mobile/MobileWindow.qml" }
     LazyLoader { active: Config.ready && GlobalStates.japaneseLookupOpen; source: "modules/shared/japaneseLookup/JapaneseLookup.qml" }
     LazyLoader { active: Config.ready; source: "modules/shared/tilingOverlay/TilingOverlayRouter.qml" }
