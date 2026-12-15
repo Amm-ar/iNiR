@@ -2207,7 +2207,7 @@ run_update() {
                 tui_dim "  git pull --ff-only && ./setup install"
             fi
             tui_info "Without one:"
-            tui_dim "  git clone https://github.com/snowarch/inir.git ~/inir && cd ~/inir && ./setup install"
+            tui_dim "  git clone https://github.com/Amm-ar/sd-linux.git ~/sd-linux && cd ~/sd-linux && ./setup install"
             return 21
         elif [[ "$update_rc" -eq 2 ]] \
                 && cause="$(_net_cause "$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null)")" && [[ -n "$cause" ]]; then

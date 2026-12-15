@@ -957,7 +957,7 @@ EOF
     echo ""
     local _total_elapsed=$(( SECONDS - _uninstall_start ))
     echo -e "${STY_FAINT}To reinstall iNiR:${STY_RST}"
-    echo -e "  git clone https://github.com/snowarch/inir.git && cd inir && ./setup install"
+    echo -e "  git clone https://github.com/Amm-ar/sd-linux.git && cd sd-linux && ./setup install"
     echo ""
     echo -e "${STY_FAINT}Total time: ${_total_elapsed}s${STY_RST}"
     echo ""

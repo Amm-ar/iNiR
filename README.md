@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <b>sd-linux</b> is a modified version of iNiR. Based on iNiR by snowarch (https://github.com/snowarch/inir).
+</p>
+
+<p align="center">
   A desktop shell for <a href="https://github.com/YaLTeR/niri">Niri</a> and <a href="https://github.com/noctalia-dev/umbriel">Umbriel</a>, with experimental <a href="https://hypr.land">Hyprland</a> and <a href="https://github.com/mahkoh/jay">Jay</a> support.<br>
   Four families, one Settings window, and updates with automatic rollback.
 </p>
@@ -47,8 +51,8 @@
 ## Install
 
 ```bash
-git clone https://github.com/snowarch/inir.git
-cd inir
+git clone https://github.com/Amm-ar/sd-linux.git
+cd sd-linux
 ./setup install
 ```
 
