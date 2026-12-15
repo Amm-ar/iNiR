@@ -372,6 +372,7 @@ DEBIAN_TOOLKIT_PKGS=(
   ydotool
   lisgd
   python3-gi
+  libqrencode4
   brightnessctl
   ddcutil
   geoclue-2.0

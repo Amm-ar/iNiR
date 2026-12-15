@@ -76,7 +76,7 @@ Singleton {
     // ─── The window ───
     property bool windowOpen: false
     property bool windowFocused: false
-    property string page: "messages"   // messages, codes, data
+    property string page: "messages"   // messages, codes, data, hotspot
     property string openThread: ""
     property string draftNumber: ""
     signal raise()

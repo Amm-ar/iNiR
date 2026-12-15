@@ -73,6 +73,7 @@ ShellRoot {
     // Corrects a carrier profile that does not fit the SIM, panel open or not.
     property var _mobileDataService
     property var _mobileMessagesService
+    property var _hotspotService
     property var _touchGesturesService
     property var _niriAnimationPresetsService
     property var _calendarSyncService
@@ -98,6 +99,7 @@ ShellRoot {
         root._thermalsService = Thermals
         root._mobileDataService = MobileData
         root._mobileMessagesService = MobileMessages
+        root._hotspotService = Hotspot
         root._touchGesturesService = TouchGestures
         root._niriAnimationPresetsService = NiriAnimationPresets
         if (!Plugins.flag(Plugins.active, "lazyServices")) {

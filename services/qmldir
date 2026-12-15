@@ -66,6 +66,7 @@ singleton PowerProfilePersistence 1.0 PowerProfilePersistence.qml
 singleton PowerSaver 1.0 PowerSaver.qml
 singleton Thermals 1.0 Thermals.qml
 singleton TouchGestures 1.0 TouchGestures.qml
+singleton Hotspot 1.0 Hotspot.qml
 singleton MobileData 1.0 MobileData.qml
 singleton MobileMessages 1.0 MobileMessages.qml
 singleton Privacy 1.0 Privacy.qml

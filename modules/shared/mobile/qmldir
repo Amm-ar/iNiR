@@ -3,5 +3,6 @@ MobileWindow 1.0 MobileWindow.qml
 MobileMessagesPage 1.0 MobileMessagesPage.qml
 MobileCodesPage 1.0 MobileCodesPage.qml
 MobileDataPage 1.0 MobileDataPage.qml
+MobileHotspotPage 1.0 MobileHotspotPage.qml
 MobileButton 1.0 MobileButton.qml
 MobileLine 1.0 MobileLine.qml

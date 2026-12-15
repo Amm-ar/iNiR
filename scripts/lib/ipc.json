@@ -2769,6 +2769,33 @@
    ]
   },
   {
+   "name": "hotspot",
+   "family": "shared",
+   "description": "Share this computer's internet over Wi-Fi.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "toggle",
+     "args": [],
+     "description": "Turn the hotspot on or off",
+     "values": []
+    },
+    {
+     "name": "open",
+     "args": [],
+     "description": "Open its page: name, password and the code to join",
+     "values": []
+    },
+    {
+     "name": "status",
+     "args": [],
+     "description": "Print whether it is on, its name and how many devices joined",
+     "values": []
+    }
+   ]
+  },
+  {
    "name": "mobile",
    "family": "shared",
    "description": "Mobile data: signal, carrier, on and off, carrier profiles and SIM slots.",

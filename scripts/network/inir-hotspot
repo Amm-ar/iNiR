@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Share this computer's internet over Wi-Fi through NetworkManager, for services/Hotspot.qml.
+
+inir-hotspot status        one line of JSON: can it, is it on, who is joined, what it shares
+inir-hotspot start|qr      take {"ssid", "password", "band"} as JSON on stdin; qr prints the code as rows of 0 and 1
+inir-hotspot stop
+The profile is called Hotspot, the one the quick toggles of the other styles use.
+"""
+import ctypes
+import ctypes.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+NAME = "Hotspot"
+ENV = {**os.environ, "LC_ALL": "C", "PATH": os.environ.get("PATH", "") + ":/usr/sbin:/sbin"}
+
+
+def run(*command, timeout=20):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, env=ENV, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, "", str(error)
+    return done.returncode, done.stdout, done.stderr.strip()
+
+
+def fields(line):  # nmcli -t escapes a colon inside a value
+    return [f.replace("\0", ":").replace("\\\\", "\\") for f in line.replace("\\:", "\0").split(":")]
+
+
+def devices():
+    out = run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")[1]
+    return [(fields(line) + [""] * 4)[:4] for line in out.splitlines() if line]
+
+
+def card():
+    for name, kind, state, connection in devices():
+        if kind == "wifi" and run("nmcli", "-g", "WIFI-PROPERTIES.AP", "device", "show", name)[1].strip() == "yes":
+            return name, connection
+    return "", ""
+
+
+def clients(device):
+    if shutil.which("iw", path=ENV["PATH"]):
+        return run("iw", "dev", device, "station", "dump")[1].count("Station ")
+    return sum("lladdr" in line and "FAILED" not in line for line in run("ip", "neigh", "show", "dev", device)[1].splitlines())
+
+
+def status():
+    device, connection = card()
+    on = bool(device) and connection == NAME
+    route = run("ip", "-4", "route", "show", "default")[1].split()
+    way = route[route.index("dev") + 1] if "dev" in route else ""
+    source = ""
+    for name, kind, _, profile in devices():
+        ports = run("nmcli", "-g", "GENERAL.IP-IFACE", "device", "show", name)[1].strip() if kind == "gsm" else name
+        if way and way == ports:
+            source = profile
+    print(json.dumps({"available": bool(device), "on": on, "clients": clients(device) if on else 0, "source": source,
+                      "wifi": connection if device and not on else "", "overWifi": bool(way) and way == device}))
+
+
+def channel(device):
+    """The emptiest of 1, 6 and 11: left to itself the card may take 13, which some phones cannot see."""
+    load = {1: 0, 6: 0, 11: 0}
+    for line in run("nmcli", "-t", "-f", "CHAN,SIGNAL", "device", "wifi", "list", "ifname", device, "--rescan", "no")[1].splitlines():
+        chan, signal = (int(f) if f.isdigit() else 0 for f in fields(line)[:2])
+        for mine in load:
+            if 1 <= chan <= 14 and abs(chan - mine) < 5:
+                load[mine] += signal
+    return str(min(load, key=load.get))
+
+
+def start(wish):
+    ssid, password = str(wish["ssid"]), str(wish["password"])
+    if not 1 <= len(ssid.encode()) <= 32:
+        sys.exit("The name takes 1 to 32 characters")
+    if not (8 <= len(password) <= 63 and password.isascii() and password.isprintable()):
+        sys.exit("The password takes 8 to 63 plain characters")
+    run("nmcli", "radio", "wifi", "on")
+    device, _ = card()
+    if not device:
+        sys.exit("This Wi-Fi card cannot make a hotspot")
+    run("nmcli", "connection", "delete", "id", NAME)
+    tries = [["band", "bg", "channel", channel(device)], ["band", "bg"]]
+    if wish.get("band") == "a":  # many cards may not start a 5 GHz network on their own: then 2.4 GHz
+        tries.insert(0, ["band", "a"])
+    error = ""
+    for band in tries:
+        code, _, error = run("nmcli", "--wait", "25", "device", "wifi", "hotspot", "ifname", device, "con-name", NAME,
+                             "ssid", ssid, *band, "password", password, timeout=35)
+        if code == 0:
+            return
+        run("nmcli", "connection", "delete", "id", NAME)
+    sys.exit(error.splitlines()[-1] if error else "The hotspot did not start")
+
+
+def qr(wish):
+    class Code(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_int), ("width", ctypes.c_int), ("data", ctypes.POINTER(ctypes.c_ubyte))]
+    name = ctypes.util.find_library("qrencode")
+    if not name:
+        sys.exit("libqrencode is not installed")
+    lib = ctypes.CDLL(name)
+    lib.QRcode_encodeString8bit.restype = ctypes.POINTER(Code)
+
+    def safe(text):
+        return "".join("\\" + c if c in r'\;,:"' else c for c in str(text))
+    text = f"WIFI:T:WPA;S:{safe(wish['ssid'])};P:{safe(wish['password'])};;"
+    code = lib.QRcode_encodeString8bit(text.encode(), 0, 1)
+    if not code:
+        sys.exit("The code could not be made")
+    width, data = code.contents.width, code.contents.data
+    for y in range(width):
+        print("".join(str(data[y * width + x] & 1) for x in range(width)))
+
+
+def main():
+    verb = sys.argv[1] if len(sys.argv) == 2 else ""
+    if verb == "status":
+        status()
+    elif verb == "stop":
+        code, _, error = run("nmcli", "connection", "down", "id", NAME)
+        if code:
+            sys.exit(error or "The hotspot did not stop")
+    elif verb in ("start", "qr"):
+        {"start": start, "qr": qr}[verb](json.load(sys.stdin))
+    else:
+        sys.exit(__doc__)
+
+
+main()

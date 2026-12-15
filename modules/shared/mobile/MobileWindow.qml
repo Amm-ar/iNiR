@@ -6,7 +6,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-// Messages, USSD codes and mobile data in one window, dressed by the style in use.
+// Messages, USSD codes, mobile data and the hotspot in one window, dressed by the style in use.
 FloatingWindow {
     id: root
 
@@ -42,11 +42,13 @@ FloatingWindow {
             Repeater {
                 model: [{ page: "messages", glyph: "chat", label: Translation.tr("Messages") },
                     { page: "codes", glyph: "dialpad", label: Translation.tr("Codes") },
-                    { page: "data", glyph: "signal_cellular_alt", label: Translation.tr("Mobile data") }]
+                    { page: "data", glyph: "signal_cellular_alt", label: Translation.tr("Mobile data") },
+                    { page: "hotspot", glyph: "wifi_tethering", label: Translation.tr("Hotspot") }]
+                    .filter(entry => entry.page === "hotspot" || MobileMessages.available)
                 MobileButton {
                     required property var modelData
                     glyph: modelData.glyph
-                    label: root.width < 560 && !toggled ? "" : modelData.label
+                    label: root.width < 600 && !toggled ? "" : modelData.label
                     toggled: MobileMessages.page === modelData.page
                     onClicked: MobileMessages.page = modelData.page
                 }
@@ -55,7 +57,7 @@ FloatingWindow {
         StyledText {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.width >= 700
+            visible: root.width >= 760 && MobileMessages.available
             text: MobileData.connected ? `${MobileData.carrier} · ${MobileData.technology}` : MobileData.statusText
             color: Appearance.colors.colSubtext
         }
@@ -69,5 +71,6 @@ FloatingWindow {
         MobileMessagesPage { anchors.fill: parent; visible: MobileMessages.page === "messages" }
         MobileCodesPage { anchors.fill: parent; visible: MobileMessages.page === "codes" }
         MobileDataPage { anchors.fill: parent; visible: MobileMessages.page === "data" }
+        MobileHotspotPage { anchors.fill: parent; visible: MobileMessages.page === "hotspot" }
     }
 }

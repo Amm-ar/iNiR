@@ -23,8 +23,8 @@ Item {
     readonly property bool battery: root.page === "battery"
     readonly property bool mobile: root.page === "mobile"
     readonly property bool watchesModem: root.live && root.mobile
-    onWatchesModemChanged: MobileData.watchers += root.watchesModem ? 1 : -1
-    Component.onDestruction: if (root.watchesModem) MobileData.watchers--
+    onWatchesModemChanged: { MobileData.watchers += root.watchesModem ? 1 : -1; Hotspot.watchers += root.watchesModem ? 1 : -1 }
+    Component.onDestruction: if (root.watchesModem) { MobileData.watchers--; Hotspot.watchers-- }
     readonly property var audioDevice: root.page === "input" ? Audio.source : Audio.sink
     readonly property bool muted: root.audioDevice?.audio?.muted ?? false
 
@@ -374,6 +374,30 @@ Item {
             icon: "restart"
             label: Translation.tr("I changed the SIM card")
             onClicked: MobileData.selectSlot("rescan")
+        }
+        Row {
+            width: parent.width
+            spacing: NihilStyle.s(8)
+            visible: Hotspot.available
+            NLine {
+                width: parent.width - parent.spacing - tether.width
+                height: NihilStyle.s(42)
+                glyph: "wifi_tethering"
+                name: Translation.tr("Hotspot")
+                note: Hotspot.error.length > 0 ? Translation.tr("Did not start") : Hotspot.statusText
+                current: Hotspot.on
+                enabled: !Hotspot.busy
+                // Without another way online there is nothing to share: the page says why.
+                onTapped: if (!Hotspot.on && Hotspot.overWifi) tether.clicked(null); else Hotspot.toggle()
+            }
+            NButton {
+                id: tether
+                width: NihilStyle.s(42)
+                height: width
+                icon: "gear"
+                Accessible.name: Translation.tr("Hotspot settings")
+                onClicked: { NihilState.dismiss(); MobileMessages.open("hotspot") }
+            }
         }
         Row {
             width: parent.width
