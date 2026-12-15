@@ -30,8 +30,8 @@ Singleton {
         windowPrevious: () => NiriService.focusColumnLeft(),
         workspaceNext: () => NiriService.focusWorkspaceDown(),
         workspacePrevious: () => NiriService.focusWorkspaceUp(),
-        // A family's hot edge may have opened it as the finger came down: then the swipe leaves it open.
-        overview: () => { if (!NiriService.inOverview || Date.now() - root._overviewAt > 1500) root._shell(["taskview", "toggle"]) },
+        // A family's hot edge may have toggled it as the finger came down: then the swipe leaves it be.
+        overview: () => { if (Date.now() - root._overviewAt > 1500) root._shell(["taskview", "toggle"]) },
         launcher: () => root._shell(["overview", "toggle"]),
         dashboard: () => root._shell(["dashboard", "toggle"]),
         controls: () => root._shell(["controlPanel", "toggle"]),
