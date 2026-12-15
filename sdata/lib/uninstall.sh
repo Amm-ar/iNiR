@@ -620,8 +620,8 @@ uninstall_show_manual_steps() {
             echo -e "  sudo rm -f /usr/local/libexec/inir-power-limits /usr/share/polkit-1/actions/org.inir.power.policy"
         fi
         if [[ -f /usr/local/libexec/inir-sim-slot ]]; then
-            echo -e "  ${STY_CYAN}# Remove the SIM slot helper${STY_RST}"
-            echo -e "  sudo rm -f /usr/local/libexec/inir-sim-slot /usr/share/polkit-1/actions/org.inir.network.policy"
+            echo -e "  ${STY_CYAN}# Remove the SIM slot and modem helpers${STY_RST}"
+            echo -e "  sudo rm -f /usr/local/libexec/inir-sim-slot /usr/local/libexec/inir-modem-restart /usr/share/polkit-1/actions/org.inir.network.policy"
         fi
         echo ""
     fi

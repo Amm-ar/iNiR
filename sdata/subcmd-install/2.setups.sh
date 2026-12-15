@@ -190,7 +190,8 @@ function setup_power_helpers(){
   [[ "$thresholds" == true ]] && pairs+=("scripts/battery/inir-battery-thresholds:sdata/system/battery/org.inir.battery.policy")
   [[ "$limits" == true ]] && pairs+=("scripts/power/inir-power-limits:sdata/system/power/org.inir.power.policy")
   compgen -G "/sys/class/wwan/wwan*" >/dev/null \
-    && pairs+=("scripts/network/inir-sim-slot:sdata/system/network/org.inir.network.policy")
+    && pairs+=("scripts/network/inir-sim-slot:sdata/system/network/org.inir.network.policy"
+      "scripts/network/inir-modem-restart:sdata/system/network/org.inir.network.policy")
   local pair helper policy current=true
   for pair in "${pairs[@]}"; do
     helper="${pair%%:*}" policy="${pair#*:}"

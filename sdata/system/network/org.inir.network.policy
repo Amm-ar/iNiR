@@ -14,4 +14,14 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/inir-sim-slot</annotate>
   </action>
+  <action id="org.inir.network.modem-restart">
+    <description>Bring back a mobile modem the system lost</description>
+    <message>Authentication is required to restart the mobile modem service</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/inir-modem-restart</annotate>
+  </action>
 </policyconfig>

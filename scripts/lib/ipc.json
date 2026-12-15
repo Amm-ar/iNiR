@@ -2814,6 +2814,12 @@
      "values": []
     },
     {
+     "name": "recover",
+     "args": [],
+     "description": "Bring back a modem that stopped responding; this also happens by itself",
+     "values": []
+    },
+    {
      "name": "sim",
      "args": [
       "slot"

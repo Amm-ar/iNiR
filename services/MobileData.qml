@@ -13,9 +13,13 @@ Singleton {
 
     readonly property string helperPath: "/usr/local/libexec/inir-sim-slot"
     property bool helperInstalled: false
+    readonly property string restartPath: "/usr/local/libexec/inir-modem-restart"
+    property bool restartInstalled: false
 
     property bool present: false
     property bool radioOn: false
+    property bool lost: false       // in the machine, but ModemManager no longer lists it
+    property bool recovering: false
     property string state: ""       // ModemManager: disabled, searching, registered, connected, failed…
     property bool simMissing: false
     property bool simLocked: false
@@ -48,6 +52,8 @@ Singleton {
         : root.signal > 40 ? "signal_cellular_2_bar" : root.signal > 20 ? "signal_cellular_1_bar" : "signal_cellular_0_bar"
     readonly property string statusText: !root.present ? Translation.tr("No modem")
         : !root.radioOn ? Translation.tr("Off")
+        : root.recovering ? Translation.tr("Restarting the modem…")
+        : root.lost ? Translation.tr("Modem not responding")
         : root.simMissing ? Translation.tr("No SIM card")
         : root.simLocked ? Translation.tr("SIM locked with a PIN")
         : root.connecting ? Translation.tr("Connecting…")
@@ -67,7 +73,7 @@ Singleton {
 
         /// Print the carrier, technology, signal and connection
         function status(): string {
-            if (!root.present || !root.radioOn || root.simMissing) return root.statusText
+            if (!root.present || !root.radioOn || root.lost || root.simMissing) return root.statusText
             const profile = root.profiles.find(p => p.uuid === root.activeProfile)?.name ?? ""
             return `${root.carrier || root.simCarrier}${root.roaming ? " (roaming)" : ""}, ${root.technology || "?"}, signal ${root.signal}%, ${root.statusText}`
                 + (profile && root.connected ? ` with ${profile}` : "") + `, SIM slot ${root.slot} of ${root.slotCount}`
@@ -92,6 +98,13 @@ Singleton {
         }
         /// Disconnect mobile data, the radio stays on
         function disconnect(): string { root.disconnectData(); return "disconnecting" }
+        /// Bring back a modem that stopped responding; this also happens by itself
+        function recover(): string {
+            if (!root.lost) return "the modem is responding"
+            if (!root.restartInstalled) return "needs the modem helper setup installs"
+            root.recover()
+            return "restarting the modem"
+        }
         /// Use a SIM slot by number, or `rescan` after changing the card
         function sim(slot: string): string {
             const s = String(slot ?? "").trim()
@@ -106,7 +119,7 @@ Singleton {
     Component.onCompleted: root.refresh()
     function refresh(): void { if (!reader.running) reader.running = true }
     Timer {
-        interval: root.watchers > 0 || root.busy ? 3000 : root.present ? 20000 : 120000
+        interval: root.watchers > 0 || root.busy ? 3000 : root.lost ? 10000 : root.present ? 20000 : 120000
         repeat: true
         running: true
         onTriggered: root.refresh()
@@ -115,6 +128,7 @@ Singleton {
         id: reader
         command: ["/bin/sh", "-c",
             "export LC_ALL=C; command -v mmcli >/dev/null && command -v nmcli >/dev/null || exit 0; [ -x \"$1\" ] && echo 'x.helper : yes'; " +
+            "[ -x \"$2\" ] && grep -qs modem-restart /usr/share/polkit-1/actions/org.inir.network.policy && echo 'x.restart : yes'; " +
             "[ -n \"$(ls /sys/class/wwan /sys/class/usbmisc 2>/dev/null | grep -E 'wwan|cdc-wdm')\" ] || exit 0; echo 'x.hardware : yes'; " +
             "echo \"x.radio : $(nmcli radio wwan)\"; " +
             "m=$(timeout 10 mmcli -m any -K 2>/dev/null); " +
@@ -125,7 +139,7 @@ Singleton {
             "[ -n \"$i\" ] && [ -d \"/sys/class/net/$i/statistics\" ] && echo \"x.bytes : $(cat \"/sys/class/net/$i/statistics/rx_bytes\") $(cat \"/sys/class/net/$i/statistics/tx_bytes\")\"; " +
             "nmcli -t -f UUID,TYPE connection show | sed -n 's/:gsm$//p' | while read -r u; do " +
             "echo \"x.profile : $u|$(nmcli -g gsm.sim-operator-id connection show \"$u\")|$(nmcli -g gsm.apn connection show \"$u\")|$(nmcli -g connection.id connection show \"$u\")\"; done; true",
-            "mobile", root.helperPath]
+            "mobile", root.helperPath, root.restartPath]
         stdout: StdioCollector { onStreamFinished: root._parse(String(text ?? "")) }
     }
     function _parse(text: string): void {
@@ -141,6 +155,7 @@ Singleton {
             else v[key] = value
         }
         root.helperInstalled = v["x.helper"] === "yes"
+        root.restartInstalled = v["x.restart"] === "yes"
         root.present = v["x.hardware"] === "yes"
         root.radioOn = v["x.radio"] === "enabled"
         root.state = v["modem.generic.state"] ?? ""
@@ -164,6 +179,37 @@ Singleton {
         root.sentBytes = bytes[1] || 0
         if (JSON.stringify(profiles) !== JSON.stringify(root.profiles)) root.profiles = profiles
         root._followSim()
+        root._watchModem()
+    }
+
+    // ─── A modem ModemManager lost ───
+    // A suspend while the modem is being set up can leave it unlisted until ModemManager restarts. It also goes
+    // missing for some seconds after a wake or a slot change, so only 40 s of readings in a row count.
+    property real _lostSince: 0
+    property real _lastRead: 0
+    property real _lastRecovery: 0
+    property int _recoveries: 0       // without success: gives up after three
+    function _watchModem(): void {
+        const now = Date.now(), gap = now - root._lastRead
+        root._lastRead = now
+        if (root.state.length > 0) root._recoveries = 0
+        if (!root.present || !root.radioOn || root.state.length > 0 || root.connected || root.busy) {
+            root._lostSince = 0
+            root.lost = false
+            return
+        }
+        if (root._lostSince === 0 || gap > 60000) root._lostSince = now
+        root.lost = now - root._lostSince >= 20000
+        if (now - root._lostSince < 40000 || !root.restartInstalled) return
+        if (root._recoveries >= 3 || now - root._lastRecovery < 120000) return
+        root.recover()
+    }
+    function recover(): void {
+        if (root.recovering) return
+        root._recoveries++
+        root._lastRecovery = Date.now()
+        console.info("[MobileData] the modem stopped responding, restarting ModemManager")
+        root._run(["pkexec", root.restartPath])
     }
 
     // ─── The profile that fits the SIM ───
@@ -205,9 +251,11 @@ Singleton {
         if (!actor.running) root._next()
     }
     function _next(): void {
+        root.recovering = false
         if (root._actions.length === 0) { root.refresh(); return }
         root.error = ""
         actor.command = root._actions[0]
+        root.recovering = actor.command[1] === root.restartPath
         root._actions = root._actions.slice(1)
         actor.running = true
     }

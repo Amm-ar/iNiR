@@ -1,0 +1,24 @@
+#!/bin/sh
+# Restart ModemManager when it has lost a modem that is still in the machine, as a suspend during its setup can cause.
+# Setup installs a root-owned copy that polkit lets an active session run without a password
+# (org.inir.network.modem-restart). It takes no arguments and does nothing while a modem is listed.
+set -eu
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+listed() { timeout 10 mmcli -L 2>/dev/null | grep -q '/Modem/'; }
+
+[ "$#" -eq 0 ] || { echo "usage: inir-modem-restart" >&2; exit 2; }
+ls /sys/class/wwan 2>/dev/null | grep -q . || { echo "no modem in this machine" >&2; exit 1; }
+# Stopped on purpose stays stopped.
+systemctl is-active --quiet ModemManager || { echo "ModemManager is not running" >&2; exit 1; }
+if listed; then echo "the modem is there"; exit 0; fi
+
+systemctl restart ModemManager
+n=0
+while [ "$n" -lt 20 ]; do
+  sleep 2
+  n=$((n + 1))
+  if listed; then echo "the modem is back"; exit 0; fi
+done
+echo "the modem did not come back" >&2
+exit 3
