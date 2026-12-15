@@ -374,6 +374,24 @@ JsonAdapter {
         property string preferredProfile: "" // "power-saver" | "balanced" | "performance"
     }
 
+    property JsonObject touch: JsonObject {
+        property bool swipeNotifications: true
+        // Touchscreen swipes, read by lisgd. Actions: TouchGestures.actions, or "none".
+        property JsonObject gestures: JsonObject {
+            property bool enable: true
+            property int fingers: 3
+            property string distance: "medium" // "short" | "medium" | "long"
+            property string swipeLeft: "windowNext"
+            property string swipeRight: "windowPrevious"
+            property string swipeUp: "workspaceNext"
+            property string swipeDown: "workspacePrevious"
+            property string edgeTop: "dashboard"
+            property string edgeBottom: "overview"
+            property string edgeLeft: "none"
+            property string edgeRight: "controls"
+        }
+    }
+
     property JsonObject thermals: JsonObject {
         // ThinkPads with thinkpad_acpi fan_control=1 and the power helper; quiet and off go back to auto when hot.
         property string fan: "auto" // "auto" | "quiet" | "off"
@@ -1933,6 +1951,7 @@ JsonAdapter {
         property int timeoutCritical: 0
         // Always use user timeout settings instead of app-defined ones
         property bool ignoreAppTimeout: false
+        property bool groupByApp: true // the list folds each app into one card
         // Max popup lifetime (ms). Caps persistent notifications. 0 = no cap.
         property int maxPopupLifetime: 30000
         // Do Not Disturb mode

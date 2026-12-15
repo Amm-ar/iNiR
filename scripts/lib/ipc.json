@@ -2782,6 +2782,12 @@
      "values": []
     },
     {
+     "name": "panel",
+     "args": [],
+     "description": "Open or close the mobile data panel on the bar",
+     "values": []
+    },
+    {
      "name": "radio",
      "args": [
       "state"
@@ -4281,6 +4287,27 @@
      "name": "stop",
      "args": [],
      "description": "Stop every running timer",
+     "values": []
+    }
+   ]
+  },
+  {
+   "name": "touch",
+   "family": "shared",
+   "description": "Touchscreen swipes: several fingers anywhere, one finger from an edge.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "status",
+     "args": [],
+     "description": "Print the touchscreen, whether swipes are read and the last action",
+     "values": []
+    },
+    {
+     "name": "rescan",
+     "args": [],
+     "description": "Look for a touchscreen again",
      "values": []
     }
    ]

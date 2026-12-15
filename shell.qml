@@ -72,6 +72,7 @@ ShellRoot {
     property var _thermalsService
     // Corrects a carrier profile that does not fit the SIM, panel open or not.
     property var _mobileDataService
+    property var _touchGesturesService
     property var _niriAnimationPresetsService
     property var _calendarSyncService
     property var _todoService
@@ -95,6 +96,7 @@ ShellRoot {
         root._hubService = Hub
         root._thermalsService = Thermals
         root._mobileDataService = MobileData
+        root._touchGesturesService = TouchGestures
         root._niriAnimationPresetsService = NiriAnimationPresets
         if (!Plugins.flag(Plugins.active, "lazyServices")) {
             root._calendarSyncService = CalendarSync
@@ -543,11 +545,23 @@ ShellRoot {
     IpcHandler {
         target: "dashboard"
         /// Open/close dashboard
-        function toggle(): void { GlobalStates.dashboardOpen = !GlobalStates.dashboardOpen }
+        function toggle(): void {
+            const verb = GlobalStates.familyVerb("dashboard", "toggle")
+            if (verb) verb()
+            else GlobalStates.dashboardOpen = !GlobalStates.dashboardOpen
+        }
         /// Close dashboard
-        function close(): void { GlobalStates.dashboardOpen = false }
+        function close(): void {
+            const verb = GlobalStates.familyVerb("dashboard", "close")
+            if (verb) verb()
+            else GlobalStates.dashboardOpen = false
+        }
         /// Open dashboard
-        function open(): void { GlobalStates.dashboardOpen = true }
+        function open(): void {
+            const verb = GlobalStates.familyVerb("dashboard", "open")
+            if (verb) verb()
+            else GlobalStates.dashboardOpen = true
+        }
     }
 
     /// Left sidebar: AI chat and apps in Material; the customizable Focus panel in iRiS. In iRiS, `open`, `close` and

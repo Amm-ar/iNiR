@@ -361,6 +361,7 @@ DEBIAN_TOOLKIT_PKGS=(
   upower
   wtype
   ydotool
+  lisgd
   brightnessctl
   ddcutil
   geoclue-2.0

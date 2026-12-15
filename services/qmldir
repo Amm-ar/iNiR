@@ -65,6 +65,7 @@ CompositorJay 1.0 CompositorJay.qml
 singleton PowerProfilePersistence 1.0 PowerProfilePersistence.qml
 singleton PowerSaver 1.0 PowerSaver.qml
 singleton Thermals 1.0 Thermals.qml
+singleton TouchGestures 1.0 TouchGestures.qml
 singleton MobileData 1.0 MobileData.qml
 singleton Privacy 1.0 Privacy.qml
 singleton RecorderStatus 1.0 RecorderStatus.qml
