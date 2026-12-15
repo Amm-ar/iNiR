@@ -171,7 +171,7 @@ setup_desktop_settings() {
 # Battery and power helpers without a password
 #####################################################################################
 # Root-owned helpers, each with a polkit action that lets the active session run it: one sets the charge thresholds,
-# the other the GPU clock and CPU turbo for the battery saver. Laptops only, and each only where its files exist;
+# another the GPU clock, CPU turbo and fan, the last the modem's SIM slot. Laptops only, and each only where its files exist;
 # without them the thresholds ask for a password and the saver leaves the GPU and turbo alone.
 function setup_power_helpers(){
   local dir bat=false thresholds=false limits=false
@@ -189,6 +189,8 @@ function setup_power_helpers(){
   local -a pairs=()
   [[ "$thresholds" == true ]] && pairs+=("scripts/battery/inir-battery-thresholds:sdata/system/battery/org.inir.battery.policy")
   [[ "$limits" == true ]] && pairs+=("scripts/power/inir-power-limits:sdata/system/power/org.inir.power.policy")
+  compgen -G "/sys/class/wwan/wwan*" >/dev/null \
+    && pairs+=("scripts/network/inir-sim-slot:sdata/system/network/org.inir.network.policy")
   local pair helper policy current=true
   for pair in "${pairs[@]}"; do
     helper="${pair%%:*}" policy="${pair#*:}"
@@ -198,7 +200,7 @@ function setup_power_helpers(){
   [[ "${#pairs[@]}" -gt 0 && "$current" == false ]] || return 0
 
   if [[ "${assume_yes:-false}" != true ]] \
-      && ! { [[ "${ask:-true}" == true ]] && tui_confirm "Let iNiR set the charge limit, GPU clock and CPU turbo without a password?" "yes"; }; then
+      && ! { [[ "${ask:-true}" == true ]] && tui_confirm "Let iNiR set the charge limit, GPU clock, CPU turbo, fan and SIM slot without a password?" "yes"; }; then
     log_info "These will ask for a password, or stay as they are; run ./setup install again to change that"
     return 0
   fi

@@ -2769,6 +2769,57 @@
    ]
   },
   {
+   "name": "mobile",
+   "family": "shared",
+   "description": "Mobile data: signal, carrier, on and off, carrier profiles and SIM slots.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "status",
+     "args": [],
+     "description": "Print the carrier, technology, signal and connection",
+     "values": []
+    },
+    {
+     "name": "radio",
+     "args": [
+      "state"
+     ],
+     "description": "Turn the mobile radio `on`, `off` or `toggle`",
+     "values": [
+      "on",
+      "off",
+      "toggle"
+     ]
+    },
+    {
+     "name": "connect",
+     "args": [
+      "profile"
+     ],
+     "description": "Connect with a carrier profile by name; without a name, the one that fits the SIM",
+     "values": []
+    },
+    {
+     "name": "disconnect",
+     "args": [],
+     "description": "Disconnect mobile data, the radio stays on",
+     "values": []
+    },
+    {
+     "name": "sim",
+     "args": [
+      "slot"
+     ],
+     "description": "Use a SIM slot by number, or `rescan` after changing the card",
+     "values": [
+      "rescan"
+     ]
+    }
+   ]
+  },
+  {
    "name": "mpris",
    "family": "shared",
    "description": "Media player control. Automatically detects and uses YtMusic controls when active, otherwise uses the active MPRIS player.",

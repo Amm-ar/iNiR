@@ -1,0 +1,43 @@
+#!/bin/sh
+# Choose the modem's SIM slot, or make it look again after a card was changed. Setup installs a root-owned copy that
+# polkit lets an active session run without a password (org.inir.network.sim-slot): ModemManager keeps slot changes
+# for root. It takes a slot number or "rescan" and nothing else.
+set -eu
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+usage() { echo "usage: inir-sim-slot <slot number|rescan>" >&2; exit 2; }
+value() { mmcli -m any -K 2>/dev/null | sed -n "s/^modem\.generic\.$1 *: //p"; }
+# The modem leaves and comes back on a slot change.
+wait_sim() {
+  n=0
+  while [ "$n" -lt 20 ]; do
+    sleep 2
+    case "$(value sim)" in /*) return 0 ;; esac
+    n=$((n + 1))
+  done
+  return 1
+}
+
+[ "$#" -eq 1 ] || usage
+case "$1" in rescan|[1-9]) ;; *) usage ;; esac
+
+count=$(value 'sim-slots\.length')
+current=$(value primary-sim-slot)
+case "$count" in ''|*[!0-9]*) count=0 ;; esac
+[ "$count" -ge 2 ] || { echo "no modem with more than one SIM slot" >&2; exit 1; }
+case "$current" in [1-9]) ;; *) current=1 ;; esac
+
+if [ "$1" = rescan ]; then
+  target=$((current % count + 1))
+else
+  target=$1
+  [ "$target" -le "$count" ] || usage
+fi
+
+mmcli -m any --set-primary-sim-slot="$target" >/dev/null
+if ! wait_sim; then
+  # Nothing in that slot: back to the one in use, which is read again on the way.
+  mmcli -m any --set-primary-sim-slot="$current" >/dev/null 2>&1 || true
+  wait_sim || { echo "no SIM found" >&2; exit 3; }
+fi
+echo "slot $(value primary-sim-slot)"
