@@ -362,7 +362,7 @@ name = "input"
 group = "toolkit"
 arch = ["upower", "wtype", "ydotool", "fprintd"]
 fedora = ["upower", "wtype", "ydotool", "fprintd"]
-debian = ["upower", "wtype", "ydotool", "fprintd", "lisgd"]
+debian = ["upower", "wtype", "ydotool", "fprintd", "lisgd", "python3-gi"]
 void = ["upower", "wtype", "fprintd", "cmake"]
 aerynos = ["upower", "wtype", "ydotool", "fprintd"]
 

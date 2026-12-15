@@ -58,7 +58,15 @@ local_plugins_install() {
         fi
         ln -sfn -- "$dest/$id" "$link" || failed=1
     done < <(local_plugins_list)
+    messages_entry_install || failed=1
     return "$failed"
+}
+
+# The launcher entry of the messages window, on machines with a mobile modem.
+messages_entry_install() {
+    compgen -G "/sys/class/wwan/wwan*" >/dev/null || return 0
+    install -Dm644 "$REPO_ROOT/assets/applications/inir-messages.desktop" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/applications/inir-messages.desktop"
 }
 
 # What the first install also brings from the hub; the shell works without it.

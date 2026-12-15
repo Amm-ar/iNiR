@@ -72,6 +72,7 @@ ShellRoot {
     property var _thermalsService
     // Corrects a carrier profile that does not fit the SIM, panel open or not.
     property var _mobileDataService
+    property var _mobileMessagesService
     property var _touchGesturesService
     property var _niriAnimationPresetsService
     property var _calendarSyncService
@@ -96,6 +97,7 @@ ShellRoot {
         root._hubService = Hub
         root._thermalsService = Thermals
         root._mobileDataService = MobileData
+        root._mobileMessagesService = MobileMessages
         root._touchGesturesService = TouchGestures
         root._niriAnimationPresetsService = NiriAnimationPresets
         if (!Plugins.flag(Plugins.active, "lazyServices")) {
@@ -876,6 +878,7 @@ ShellRoot {
     LazyLoader { active: Config.ready && LivePins.supported && LivePins.pins.some(pin => pin.onTop); source: "modules/shared/livePins/LivePinLayer.qml" }
     LazyLoader { active: Config.ready && LivePins.framing; source: "modules/shared/livePins/LivePinFramer.qml" }
     // A hidden window per screen otherwise, for a lookup most people never make.
+    LazyLoader { active: Config.ready && MobileMessages.windowOpen; source: "modules/shared/mobile/MobileWindow.qml" }
     LazyLoader { active: Config.ready && GlobalStates.japaneseLookupOpen; source: "modules/shared/japaneseLookup/JapaneseLookup.qml" }
     LazyLoader { active: Config.ready; source: "modules/shared/tilingOverlay/TilingOverlayRouter.qml" }
     LazyLoader { active: Config.ready; source: "modules/shared/wallpaperSelector/WallpaperSelectorRouter.qml" }

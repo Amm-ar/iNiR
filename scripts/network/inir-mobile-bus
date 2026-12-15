@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""SMS, USSD and the tray icon of the mobile modem, for services/MobileMessages.qml.
+
+Reads one JSON command a line and writes one JSON event a line. Messages come from ModemManager and are kept in the
+file given as the argument, readable by its owner only: a modem holds few messages and forgets the sent ones.
+"""
+import datetime
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+MM = "org.freedesktop.ModemManager1"
+ROOT = "/org/freedesktop/ModemManager1"
+SMS, MESSAGING, USSD = MM + ".Sms", MM + ".Modem.Messaging", MM + ".Modem.Modem3gpp.Ussd"
+RECEIVED, DELIVER = 3, 1
+KEEP = 5000
+
+TRAY_XML = """<node><interface name="org.kde.StatusNotifierItem">
+<property name="Category" type="s" access="read"/><property name="Id" type="s" access="read"/>
+<property name="Title" type="s" access="read"/><property name="Status" type="s" access="read"/>
+<property name="WindowId" type="i" access="read"/><property name="ItemIsMenu" type="b" access="read"/>
+<property name="IconName" type="s" access="read"/><property name="IconPixmap" type="a(iiay)" access="read"/>
+<property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+<method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+<method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+<method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+<method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
+<signal name="NewTitle"/><signal name="NewIcon"/><signal name="NewToolTip"/>
+<signal name="NewStatus"><arg type="s"/></signal>
+</interface></node>"""
+
+
+def emit(**event):
+    print(json.dumps(event, ensure_ascii=False), flush=True)
+
+
+def reason(error):
+    text = error.message if isinstance(error, GLib.Error) else str(error)
+    return re.sub(r"^(GDBus\.Error:\S+:\s*)+", "", text).strip() or "failed"
+
+
+def now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def key_of(number, stamp, text):
+    return hashlib.sha256(f"{number}\0{stamp}\0{text}".encode()).hexdigest()[:24]
+
+
+class Store:
+    def __init__(self, path):
+        self.path, self.fresh = path, not os.path.exists(path)
+        self.messages, self.deleted = {}, []
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            self.messages = {m["key"]: m for m in data.get("messages", [])}
+            self.deleted = list(data.get("deleted", []))
+        except FileNotFoundError:
+            pass
+        except (ValueError, KeyError, TypeError, AttributeError):
+            os.replace(path, path + ".broken")  # kept, never written over
+        for m in self.messages.values():
+            if m["state"] == "sending":  # the shell stopped in the middle
+                m["state"] = "failed"
+
+    def save(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        kept = sorted(self.messages.values(), key=lambda m: m["time"])[-KEEP:]
+        fd, temp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix=".sms-")  # 0600
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"messages": kept, "deleted": self.deleted[-500:]}, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, self.path)
+        emit(messages=kept)
+
+
+class Mobile:
+    def __init__(self, store):
+        self.store = store
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        self.modem, self.paths = None, {}   # paths: message key -> its object on the modem
+        self.first = store.fresh            # messages from before the first start are old news
+        self.pending = 0
+        self.bus.signal_subscribe(MM, None, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: self.later())
+        Gio.bus_watch_name_on_connection(self.bus, MM, Gio.BusNameWatcherFlags.NONE,
+                                         lambda *_: self.later(), lambda *_: self.later())
+
+    def call(self, path, interface, method, args, done, failed, timeout=30):
+        def finish(bus, result):
+            try:
+                value = bus.call_finish(result)
+            except GLib.Error as error:
+                failed(reason(error))
+            else:
+                done(value.unpack())
+        self.bus.call(MM, path, interface, method, args, None, Gio.DBusCallFlags.NONE, timeout * 1000, None, finish)
+
+    # A message arrives as several signals: read everything once they settle.
+    def later(self):
+        if self.pending:
+            GLib.source_remove(self.pending)
+        self.pending = GLib.timeout_add(700, self.scan)
+
+    def scan(self):
+        self.pending = 0
+        self.call(ROOT, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None,
+                  lambda v: self.modems(v[0]), lambda _: self.modems({}))
+        return False
+
+    def modems(self, objects):
+        path = next((p for p, i in objects.items() if MESSAGING in i), None)
+        if path != self.modem:
+            self.modem, self.paths = path, {}
+        emit(modem=path is not None, ussd_able=path is not None and USSD in objects[path])
+        if path is None:
+            return
+        messages = list(objects[path][MESSAGING].get("Messages", []))
+        left, found = [len(messages)], []
+
+        def one(message, properties):
+            if properties:
+                found.append((message, properties))
+            left[0] -= 1
+            if left[0] == 0:
+                self.take(found)
+        for m in messages:
+            self.call(m, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (SMS,)),
+                      lambda v, m=m: one(m, v[0]), lambda _, m=m: one(m, None))
+        if not messages:
+            self.take([])
+
+    def take(self, found):
+        new, self.paths = [], {}
+        for path, p in found:
+            if p.get("State") != RECEIVED or p.get("PduType") != DELIVER:
+                continue
+            number, text, stamp = p.get("Number", ""), p.get("Text", ""), p.get("Timestamp", "")
+            key = key_of(number, stamp, text)
+            self.paths[key] = path
+            if key in self.store.messages or key in self.store.deleted:
+                continue
+            try:
+                when = datetime.datetime.fromisoformat(stamp).astimezone().isoformat(timespec="seconds")
+            except ValueError:
+                when = now()
+            message = {"key": key, "number": number, "text": text, "time": when, "out": False,
+                       "state": "received", "read": self.first, "data": not text and bool(p.get("Data"))}
+            self.store.messages[key] = message
+            if not self.first:
+                new.append(message)
+        if new or self.first:
+            self.store.save()
+        self.first = False
+        if new:
+            emit(new=sorted(new, key=lambda m: m["time"]))
+
+    # ── Commands ──
+    def send(self, number, text):
+        number = re.sub(r"[\s()-]", "", number)
+        if not re.fullmatch(r"\+?[0-9]{2,15}", number) or not text.strip():
+            return emit(error="Not a phone number")
+        stamp = datetime.datetime.now().astimezone().isoformat()
+        message = {"key": key_of(number, stamp, text), "number": number, "text": text, "time": stamp, "out": True,
+                   "state": "sending", "read": True, "data": False}
+        self.store.messages[message["key"]] = message
+        self.store.save()
+
+        def settle(state, error=""):
+            message["state"] = state
+            message["error"] = error
+            self.store.save()
+        if not self.modem:
+            return settle("failed", "No modem")
+        modem = self.modem
+
+        def forget(path):
+            self.call(modem, MESSAGING, "Delete", GLib.Variant("(o)", (path,)), lambda _: None, lambda _: None)
+
+        def created(value):
+            path = value[0]
+            self.call(path, SMS, "Send", None, lambda _: (settle("sent"), forget(path)),
+                      lambda e: (settle("failed", e), forget(path)), 120)
+        fields = {"number": GLib.Variant("s", number), "text": GLib.Variant("s", text)}
+        self.call(modem, MESSAGING, "Create", GLib.Variant("(a{sv})", (fields,)), created,
+                  lambda e: settle("failed", e))
+
+    def delete(self, keys):
+        for key in keys:
+            message = self.store.messages.pop(key, None)
+            if message and not message["out"]:
+                self.store.deleted.append(key)  # stays gone even when the modem was away
+            path = self.paths.pop(key, None)
+            if path and self.modem:
+                self.call(self.modem, MESSAGING, "Delete", GLib.Variant("(o)", (path,)), lambda _: None, lambda _: None)
+        self.store.save()
+
+    def read(self, keys):
+        for key in keys:
+            if key in self.store.messages:
+                self.store.messages[key]["read"] = True
+        self.store.save()
+
+    def ussd(self, method, text):
+        if method == "Initiate" and not re.fullmatch(r"[*#][0-9*#]{1,60}", text):
+            return emit(ussd="error", text="Not a USSD code")
+        if not self.modem:
+            return emit(ussd="error", text="No modem")
+        modem = self.modem
+
+        def answered(value):
+            answer = value[0]
+            self.call(modem, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (USSD, "State")),
+                      lambda v: emit(ussd="reply" if v[0] == 3 else "done", text=answer),
+                      lambda _: emit(ussd="done", text=answer))
+        emit(ussd="waiting", text="")
+        self.call(modem, USSD, method, GLib.Variant("(s)", (text,)), answered,
+                  lambda e: emit(ussd="error", text=e), 120)
+
+    def ussd_cancel(self):
+        if self.modem:
+            self.call(self.modem, USSD, "Cancel", None, lambda _: None, lambda _: None)
+        emit(ussd="idle", text="")
+
+
+class Tray:
+    """A status icon for the styles that have no mobile button of their own: four bars in the style's colour."""
+
+    def __init__(self):
+        self.state = {"show": False, "title": "", "strength": 0, "lit": False, "color": "#ffffff"}
+        self.bus, self.object, self.name, self.watch = None, 0, 0, 0
+
+    def update(self, command):
+        self.state = {k: command.get(k, v) for k, v in self.state.items()}
+        if self.state["show"] and not self.object:
+            self.show()
+        elif not self.state["show"] and self.object:
+            self.hide()
+        elif self.object:
+            for signal in ("NewTitle", "NewIcon", "NewToolTip"):
+                self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", signal, None)
+
+    def show(self):
+        # A connection of its own: closing it is how an item leaves a tray.
+        address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION)
+        self.bus = Gio.DBusConnection.new_for_address_sync(
+            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION)
+        info = Gio.DBusNodeInfo.new_for_xml(TRAY_XML).interfaces[0]
+        self.object = self.bus.register_object("/StatusNotifierItem", info, self.method, self.property, None)
+        self.watch = Gio.bus_watch_name_on_connection(
+            self.bus, "org.kde.StatusNotifierWatcher", Gio.BusNameWatcherFlags.NONE, self.register, None)
+
+    def register(self, bus, *_):
+        bus.call("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
+                 "RegisterStatusNotifierItem", GLib.Variant("(s)", (bus.get_unique_name(),)), None,
+                 Gio.DBusCallFlags.NONE, -1, None, None)
+
+    def hide(self):
+        Gio.bus_unwatch_name(self.watch)
+        self.bus.close_sync()
+        self.bus, self.object = None, 0
+
+    def method(self, bus, sender, path, interface, name, args, call):
+        call.return_value(None)
+        if name in ("Activate", "ContextMenu"):
+            emit(tray="open")
+        elif name == "SecondaryActivate":
+            emit(tray="messages")
+
+    def property(self, bus, sender, path, interface, name):
+        title = self.state["title"]
+        return {
+            "Category": GLib.Variant("s", "Communications"), "Id": GLib.Variant("s", "inir-mobile"),
+            "Title": GLib.Variant("s", title), "Status": GLib.Variant("s", "Active"),
+            "WindowId": GLib.Variant("i", 0), "ItemIsMenu": GLib.Variant("b", False),
+            "IconName": GLib.Variant("s", ""), "IconPixmap": GLib.Variant("a(iiay)", [self.picture()]),
+            "ToolTip": GLib.Variant("(sa(iiay)ss)", ("", [], title, "")),
+        }.get(name)
+
+    def picture(self, size=64):
+        match = re.fullmatch(r"#(?:[0-9a-fA-F]{2})?([0-9a-fA-F]{6})", str(self.state["color"]))
+        ink = bytes.fromhex(match.group(1)) if match else b"\xff\xff\xff"
+        lit = -(-int(self.state["strength"]) // 25) if self.state["lit"] else 0
+        pixels = bytearray(size * size * 4)
+        for bar in range(4):
+            left, top = 6 + bar * 14, 46 - bar * 12
+            alpha = 255 if bar < lit else 90
+            for y in range(top, 58):
+                for x in range(left, left + 10):
+                    corner = (x in (left, left + 9)) and (y in (top, 57))
+                    at = (y * size + x) * 4
+                    pixels[at:at + 4] = bytes([alpha // 3 if corner else alpha]) + ink
+        return (size, size, bytes(pixels))
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: inir-mobile-bus <messages.json>")
+    loop = GLib.MainLoop()
+    store, tray = Store(sys.argv[1]), Tray()
+    emit(messages=sorted(store.messages.values(), key=lambda m: m["time"]))
+    try:
+        mobile = Mobile(store)
+    except GLib.Error as error:
+        sys.exit(reason(error))
+    commands = {
+        "send": lambda c: mobile.send(str(c["number"]), str(c["text"])),
+        "delete": lambda c: mobile.delete(list(c["keys"])),
+        "read": lambda c: mobile.read(list(c["keys"])),
+        "ussd": lambda c: mobile.ussd("Initiate", str(c["text"])),
+        "ussd-reply": lambda c: mobile.ussd("Respond", str(c["text"])),
+        "ussd-cancel": lambda c: mobile.ussd_cancel(),
+        "tray": tray.update,
+    }
+    channel = GLib.IOChannel.unix_new(sys.stdin.fileno())
+
+    def line(source, condition):
+        status, text, *_ = source.read_line()
+        if status != GLib.IOStatus.NORMAL:
+            loop.quit()
+            return False
+        try:
+            command = json.loads(text)
+            commands[command["op"]](command)
+        except (ValueError, KeyError, TypeError, GLib.Error) as error:
+            emit(error=reason(error))
+        return True
+    GLib.io_add_watch(channel, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, line)
+    loop.run()
+
+
+main()

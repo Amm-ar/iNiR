@@ -392,6 +392,11 @@ JsonAdapter {
         }
     }
 
+    property JsonObject mobile: JsonObject {
+        property bool trayIcon: true // in styles without a mobile button of their own
+        property list<var> savedCodes: [] // USSD: [{ name, code }]
+    }
+
     property JsonObject thermals: JsonObject {
         // ThinkPads with thinkpad_acpi fan_control=1 and the power helper; quiet and off go back to auto when hot.
         property string fan: "auto" // "auto" | "quiet" | "off"

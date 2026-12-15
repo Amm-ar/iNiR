@@ -2832,6 +2832,41 @@
    ]
   },
   {
+   "name": "sms",
+   "family": "shared",
+   "description": "Text messages and USSD codes of the mobile modem.",
+   "notes": "",
+   "example": "",
+   "functions": [
+    {
+     "name": "open",
+     "args": [],
+     "description": "Open the messages window",
+     "values": []
+    },
+    {
+     "name": "chat",
+     "args": [
+      "number"
+     ],
+     "description": "Open the conversation with a number",
+     "values": []
+    },
+    {
+     "name": "codes",
+     "args": [],
+     "description": "Open the USSD code dialer",
+     "values": []
+    },
+    {
+     "name": "status",
+     "args": [],
+     "description": "Print how many messages there are and how many are unread",
+     "values": []
+    }
+   ]
+  },
+  {
    "name": "mpris",
    "family": "shared",
    "description": "Media player control. Automatically detects and uses YtMusic controls when active, otherwise uses the active MPRIS player.",

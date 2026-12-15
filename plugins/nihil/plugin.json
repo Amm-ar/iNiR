@@ -124,6 +124,7 @@
     ]
   },
   "flags": {
+    "mobileButton": true,
     "sharedDesktop": true,
     "widgetFreeSize": false
   },

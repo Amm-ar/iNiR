@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Comment=Text messages and USSD codes of the mobile modem
+Exec=inir sms open
+Icon=mail-message-new
+Terminal=false
+Categories=Network;Telephony;
+Keywords=SMS;USSD;SIM;mobile;

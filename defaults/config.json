@@ -3014,6 +3014,10 @@
     "thermals": {
         "fan": "auto"
     },
+    "mobile": {
+        "trayIcon": true,
+        "savedCodes": []
+    },
     "touch": {
         "swipeNotifications": true,
         "gestures": {

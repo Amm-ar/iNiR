@@ -7,6 +7,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.models.quickToggles
 import qs.modules.nihil.style
+import qs.modules.nihil.state
 
 // What a control leads to: the Wi-Fi networks, the Bluetooth devices, the sound outputs and inputs, the cable or the
 // battery. A locked network asks for its password in place. `direct` is a panel of its own, `plain` a list with no head,
@@ -373,6 +374,22 @@ Item {
             icon: "restart"
             label: Translation.tr("I changed the SIM card")
             onClicked: MobileData.selectSlot("rescan")
+        }
+        Row {
+            width: parent.width
+            spacing: NihilStyle.s(8)
+            NButton {
+                width: (parent.width - parent.spacing) / 2
+                icon: "note"
+                label: MobileMessages.unread > 0 ? Translation.tr("Messages") + " · " + MobileMessages.unread : Translation.tr("Messages")
+                onClicked: { NihilState.dismiss(); MobileMessages.open("messages") }
+            }
+            NButton {
+                width: (parent.width - parent.spacing) / 2
+                icon: "widgets"
+                label: Translation.tr("USSD codes")
+                onClicked: { NihilState.dismiss(); MobileMessages.open("codes") }
+            }
         }
         NText {
             width: parent.width
