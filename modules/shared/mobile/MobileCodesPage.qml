@@ -100,21 +100,73 @@ Item {
                         y: 16
                         width: parent.width - 32
                         spacing: 12
+                        // The way here: the code, then each choice.
                         StyledText {
                             width: parent.width
-                            text: MobileMessages.ussdCode.length > 0 ? MobileMessages.ussdCode : Translation.tr("Answer")
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: MobileMessages.ussdCode.length > 0 ? [MobileMessages.ussdCode].concat(MobileMessages.ussdPath).join("  ›  ") : Translation.tr("Answer")
                             font.weight: Font.Medium
                             color: Appearance.colors.colSubtext
                         }
                         StyledText {
                             width: parent.width
+                            visible: text.length > 0
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             color: root.state_ === "error" ? Appearance.colors.colError : Appearance.colors.colOnLayer1
                             text: MobileMessages.switching ? Translation.tr("Switching to 3G…") : root.busy ? Translation.tr("Waiting for the network…")
                                 : !MobileMessages.modemReady ? Translation.tr("The modem is not ready")
-                                : root.state_ === "idle" ? Translation.tr("What the network answers shows here.")
+                                : root.state_ === "idle" ? (MobileMessages.ussdEnded ? Translation.tr("You ended the session.") : Translation.tr("What the network answers shows here."))
+                                : root.asking ? MobileMessages.ussdMenu.intro
                                 : MobileMessages.ussdText || Translation.tr("The network sent an empty answer.")
+                        }
+                        Column {
+                            visible: root.asking && MobileMessages.ussdMenu.options.length > 0
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: root.asking ? MobileMessages.ussdMenu.options : []
+                                RippleButton {
+                                    id: choice
+                                    required property var modelData
+                                    width: answer.width
+                                    implicitHeight: Math.max(44, word.implicitHeight + 20)
+                                    buttonRadius: Appearance.rounding.small
+                                    colBackground: Appearance.colors.colLayer2
+                                    colBackgroundHover: Appearance.colors.colLayer2Hover
+                                    Accessible.name: `${modelData.key} ${modelData.label}`
+                                    onClicked: MobileMessages.answer(modelData.key)
+                                    contentItem: Item {
+                                        StyledText {
+                                            id: number
+                                            x: 8
+                                            width: 26
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: choice.modelData.key
+                                            font.weight: Font.Medium
+                                            color: Appearance.colors.colPrimary
+                                        }
+                                        StyledText {
+                                            id: word
+                                            x: 44
+                                            width: parent.width - 56
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            horizontalAlignment: Text.AlignLeft
+                                            wrapMode: Text.Wrap
+                                            textFormat: Text.PlainText
+                                            text: choice.modelData.label
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        MobileButton {
+                            visible: MobileMessages.ussdEnded && !root.busy && !root.asking
+                            glyph: "replay"
+                            label: Translation.tr("Dial %1 again").arg(MobileMessages.ussdCode)
+                            onClicked: root.dial(MobileMessages.ussdCode)
                         }
                         MobileButton {
                             visible: MobileMessages.offeredMode.length > 0
@@ -130,7 +182,7 @@ Item {
                             MobileLine {
                                 id: reply
                                 width: parent.width - 100
-                                placeholder: Translation.tr("Your choice")
+                                placeholder: MobileMessages.ussdMenu.options.length > 0 ? Translation.tr("Or type an answer") : Translation.tr("Your answer")
                                 onAccepted: answerKey.clicked()
                                 onVisibleChanged: if (visible) { text = ""; take() }
                             }
@@ -146,7 +198,8 @@ Item {
                             MobileButton {
                                 implicitHeight: 42
                                 implicitWidth: 42
-                                glyph: "close"
+                                glyph: "call_end"
+                                Accessible.name: Translation.tr("End the session")
                                 onClicked: MobileMessages.hangUp()
                             }
                         }

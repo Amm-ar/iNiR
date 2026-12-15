@@ -320,7 +320,8 @@ Singleton {
         const m = root.modes.find(m => m.id === id)
         if (!m) return
         root._run(["/bin/sh", "-c",
-            "mmcli --timeout=60 -m any --set-allowed-modes=\"$1\" ${2:+--set-preferred-mode=\"$2\"} >/dev/null || exit 1; [ -n \"$3\" ] || exit 0; " +
+            "set_mode() { mmcli --timeout=60 -m any --set-allowed-modes=\"$1\" ${2:+--set-preferred-mode=\"$2\"} >/dev/null; }; " +
+            "set_mode \"$1\" \"$2\" 2>/dev/null || { sleep 4; set_mode \"$1\" \"$2\"; } || exit 1; [ -n \"$3\" ] || exit 0; " +
             "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; nmcli -t -f TYPE,STATE device | grep -qx gsm:connected && exit 0; done; " +
             "exec nmcli --wait 45 connection up uuid \"$3\"",
             "mode", m.allowed.join("|"), m.preferred, profile])
@@ -361,7 +362,8 @@ Singleton {
         onExited: code => {
             if (code !== 0) {
                 root.error = String(actorError.text ?? "").trim().split("\n").pop()
-                console.warn(`[MobileData] ${actor.command.slice(0, 4).join(" ")} failed (exit ${code})`)
+                const what = actor.command[0] === "/bin/sh" ? `network mode ${actor.command[4]}` : actor.command.slice(0, 4).join(" ")
+                console.warn(`[MobileData] ${what} failed (exit ${code}): ${root.error}`)
             }
             root._next()
         }

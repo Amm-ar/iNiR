@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import qs.modules.common.functions
+import "ussdMenu.js" as UssdMenu
 
 // Text messages and USSD codes of the mobile modem, and its tray icon in the styles that have no mobile button.
 // scripts/network/inir-mobile-bus talks to ModemManager and keeps the messages; the window is modules/shared/mobile.
@@ -58,16 +59,31 @@ Singleton {
     property string ussdState: "idle"  // idle, waiting, reply (the network asks), done, error
     property string ussdText: ""
     property string ussdCode: ""
+    property var ussdPath: []          // what was chosen since the code: ["1 Balance", …]
+    property bool ussdEnded: false     // a session that was open is over
+    // The question the network asks, its choices apart: { intro, options: [{ key, label }] }
+    readonly property var ussdMenu: root.ussdState === "reply" ? UssdMenu.parse(root.ussdText) : { intro: root.ussdText, options: [] }
     readonly property var savedCodes: Array.from(Config.options?.mobile?.savedCodes ?? [])
     function validCode(code: string): bool { return /^[*#][0-9*#]{1,60}$/.test(code) && code.endsWith("#") }
     function dial(code: string): void {
         if (!root.validCode(code) || root.ussdState === "waiting") return
         root._withdraw()
         root.ussdCode = code
+        root.ussdPath = []
+        root.ussdEnded = false
         root._tell({ op: "ussd", text: code })
     }
-    function answer(text: string): void { if (text.length > 0) root._tell({ op: "ussd-reply", text: text }) }
-    function hangUp(): void { root._tell({ op: "ussd-cancel" }) }
+    function answer(text: string): void {
+        if (text.length === 0 || root.ussdState !== "reply") return
+        const label = root.ussdMenu.options.find(o => o.key === text)?.label ?? ""
+        root.ussdPath = root.ussdPath.concat([label.length > 0 ? `${text} ${label}` : text])
+        root.ussdState = "waiting" // a second tap must not answer the next question
+        root._tell({ op: "ussd-reply", text: text })
+    }
+    function hangUp(): void {
+        root.ussdEnded = true
+        root._tell({ op: "ussd-cancel" })
+    }
     // ─── A code the modem refuses on 4G ───
     // Asked about, never done unasked: 3G for this one code, then the mode there was before.
     property string offeredMode: ""
@@ -209,6 +225,7 @@ Singleton {
         if (e.modem !== undefined) root.modemReady = e.modem
         if (e.error) root.error = e.error
         if (e.ussd && !root.switching) {
+            if (e.ussd === "done" || (e.ussd === "error" && root.ussdPath.length > 0)) root.ussdEnded = true
             root.ussdState = e.ussd
             root.ussdText = e.refused ? Translation.tr("The modem refused this code.") : e.text
             if (e.refused) root._refused()
