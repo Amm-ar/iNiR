@@ -35,6 +35,8 @@ ColumnLayout {
     readonly property real listRadius: IrisStyle.concentric(root.blockRadius, 6 * root.d, IrisStyle.radiusChip)
     readonly property color blockColor: IrisStyle.fillQuiet
     readonly property string picker: grid.picker
+    // The network pages hold too much to lie under the tiles: they take the panel, with a way back.
+    readonly property bool networkPage: root.picker === "network" && !root.editing
     readonly property string hint: grid.hint
     property string shownHint: ""
     onHintChanged: {
@@ -267,9 +269,33 @@ ColumnLayout {
                 id: grid
                 Layout.fillWidth: true
                 Layout.topMargin: 2 * root.d
+                visible: !root.networkPage
                 targetScreen: root.targetScreen
                 removeZone: library
                 plateRadius: root.blockRadius
+            }
+
+            RowLayout {
+                visible: root.networkPage
+                Layout.fillWidth: true
+                spacing: 6 * root.d
+                IrisIconButton {
+                    materialIcon: "arrow_back"
+                    Accessible.name: Translation.tr("Back")
+                    onClicked: grid.picker = ""
+                }
+                IrisText {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Network")
+                    role: IrisText.Title
+                }
+                IrisIconButton {
+                    visible: Network.wifiEnabled
+                    materialIcon: "refresh"
+                    enabled: !Network.wifiScanning
+                    Accessible.name: Translation.tr("Scan for networks")
+                    onClicked: Network.rescanWifi()
+                }
             }
 
             Block {
@@ -298,7 +324,7 @@ ColumnLayout {
 
             Block {
                 Layout.fillWidth: true
-                visible: IrisControlOptions.modules.includes("notifications")
+                visible: IrisControlOptions.modules.includes("notifications") && !root.networkPage
                 implicitHeight: notificationColumn.implicitHeight + 20 * root.d
                 Behavior on implicitHeight { NumberAnimation { duration: IrisStyle.morphDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: IrisStyle.morphCurve } }
                 IrisControlMark {

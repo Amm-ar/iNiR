@@ -386,12 +386,6 @@ Item {
                     Accessible.name: Translation.tr("Scan for networks")
                     onClicked: Network.rescanWifi()
                 }
-                IrisIconButton {
-                    materialIcon: Network.wifiEnabled ? "wifi" : "wifi_off"
-                    selected: Network.wifiEnabled
-                    Accessible.name: Translation.tr("Wi-Fi")
-                    onClicked: Network.toggleWifi()
-                }
             }
             IrisNetworkList {
                 rowRadius: root.listRadius

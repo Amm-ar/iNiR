@@ -415,6 +415,23 @@ Item {
         }
     }
 
+    // A finger has no right click: holding a control opens its list instead.
+    component Hold: Timer {
+        id: hold
+        required property var button
+        required property var control
+        property bool fired: false
+        interval: 450
+        onTriggered: {
+            if (!hold.button.down || !hold.control.ready || hold.control.expands.length === 0 || root.editing) return
+            hold.fired = true
+            root.togglePicker(hold.control.expands)
+        }
+        function press(): void { hold.fired = false; hold.restart() }
+        // The click that ends a hold is not a click.
+        function spent(): bool { const was = hold.fired; hold.fired = false; hold.stop(); return was }
+    }
+
     component Disc: IrisButton {
         id: discButton
         required property var control
@@ -434,7 +451,9 @@ Item {
         Accessible.name: discButton.control.label
         Accessible.checkable: true
         Accessible.checked: discButton.control.lit
-        onClicked: discButton.control.activate()
+        Hold { id: discHold; button: discButton; control: discButton.control }
+        downAction: () => discHold.press()
+        onClicked: if (!discHold.spent()) discButton.control.activate()
         altAction: () => { if (discButton.control.ready) root.togglePicker(discButton.control.expands) }
         onButtonHoveredChanged: if (!root.editing) discButton.control.hover(buttonHovered)
         MaterialSymbol {
@@ -503,8 +522,10 @@ Item {
             Accessible.name: faceState.label
             Accessible.checkable: true
             Accessible.checked: faceState.lit
+            Hold { id: tileHold; button: button; control: faceState }
+            downAction: () => tileHold.press()
             onClicked: {
-                if (!faceState.ready || root.editing) return
+                if (tileHold.spent() || !faceState.ready || root.editing) return
                 if (face.wide && faceState.listOnClick) root.togglePicker(faceState.expands)
                 else faceState.activate()
             }

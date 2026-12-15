@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Saved Wi-Fi networks and cable profiles through NetworkManager, for services/NetworkProfiles.qml.
+
+inir-profiles status            one line of JSON: the profiles, and the Wi-Fi and cable devices
+inir-profiles up|down|forget UUID
+inir-profiles auto UUID yes|no  connect by itself
+inir-profiles address UUID      {"manual", "address", "gateway", "dns"} as JSON on stdin
+inir-profiles join              {"ssid", "password"} as JSON on stdin: a network that hides its name
+"""
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+
+KINDS = {"802-11-wireless": "wifi", "802-3-ethernet": "ethernet", "wifi": "wifi", "ethernet": "ethernet"}
+WANTED = ("802-11-wireless.ssid", "802-11-wireless.mode", "ipv4.method", "ipv4.addresses", "ipv4.gateway", "ipv4.dns")
+
+
+def run(*command, timeout=20, text=None):
+    try:
+        done = subprocess.run(["nmcli", *command], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"},
+                              timeout=timeout, input=text)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, "", str(error)
+    return done.returncode, done.stdout, done.stderr.strip()
+
+
+def reason(error):
+    return error.splitlines()[-1].removeprefix("Error: ") if error else ""
+
+
+def must(*command, **more):
+    code, out, error = run(*command, **more)
+    if code:
+        sys.exit(reason(error) or "NetworkManager refused")
+    return out
+
+
+def fields(line):  # nmcli -t escapes a colon inside a value
+    return [f.replace("\0", ":").replace("\\\\", "\\") for f in line.replace("\\:", "\0").split(":")]
+
+
+def values(wanted, *target):  # field: value lines, so an empty or missing one never shifts the rest
+    found = {}
+    for line in run("-e", "no", "-t", "-f", ",".join(wanted), *target)[1].splitlines():
+        name, _, value = line.partition(":")
+        found.setdefault(name.split("[")[0], []).append(value)
+    return {name: [v for v in found.get(name, []) if v and v != "--"] for name in wanted}
+
+
+def status():
+    profiles, devices = [], []
+    for line in run("-t", "-f", "UUID,TYPE,AUTOCONNECT,TIMESTAMP,STATE,DEVICE,NAME", "connection", "show")[1].splitlines():
+        uuid, kind, auto, used, state, device, name = (fields(line) + [""] * 7)[:7]
+        if kind not in KINDS:
+            continue
+        own = {name: ", ".join(value) for name, value in values(WANTED, "connection", "show", uuid).items()}
+        if own["802-11-wireless.mode"] == "ap":  # the hotspot
+            continue
+        profiles.append({"uuid": uuid, "kind": KINDS[kind], "name": name, "ssid": own["802-11-wireless.ssid"], "auto": auto == "yes",
+                         "used": int(used or 0), "active": state == "activated", "device": device, "manual": own["ipv4.method"] == "manual",
+                         "address": own["ipv4.addresses"], "gateway": own["ipv4.gateway"], "dns": own["ipv4.dns"]})
+    for line in run("-t", "-f", "DEVICE,TYPE,STATE", "device")[1].splitlines():
+        name, kind, state = (fields(line) + [""] * 3)[:3]
+        if kind not in KINDS:
+            continue
+        ip = values(("IP4.ADDRESS", "IP4.GATEWAY", "IP4.DNS"), "device", "show", name) if state == "connected" else {}
+        devices.append({"name": name, "kind": KINDS[kind], "state": state, "address": ", ".join(ip.get("IP4.ADDRESS", [])),
+                        "gateway": ", ".join(ip.get("IP4.GATEWAY", [])), "dns": ", ".join(ip.get("IP4.DNS", []))})
+    profiles.sort(key=lambda p: -p["used"])
+    print(json.dumps({"profiles": profiles, "devices": devices}))
+
+
+def address(uuid, wish):
+    manual = bool(wish["manual"])
+    where, gateway = str(wish["address"]).strip(), str(wish["gateway"]).strip()
+    try:
+        dns = [str(ipaddress.IPv4Address(d)) for d in str(wish["dns"]).replace(",", " ").split()]
+    except ValueError:
+        sys.exit("DNS takes addresses like 1.1.1.1")
+    if manual:
+        try:
+            where = ", ".join(str(ipaddress.IPv4Interface(a if "/" in a else a + "/24")) for a in where.replace(",", " ").split())
+            gateway = str(ipaddress.IPv4Address(gateway)) if gateway else ""
+        except ValueError:
+            sys.exit("Addresses look like 192.168.1.50/24")
+        if not where:
+            sys.exit("A fixed address is needed")
+    own = "yes" if dns and not manual else "no"
+    must("connection", "modify", "uuid", uuid, "ipv4.method", "manual" if manual else "auto", "ipv4.addresses", where if manual else "",
+         "ipv4.gateway", gateway if manual else "", "ipv4.dns", " ".join(dns), "ipv4.ignore-auto-dns", own,
+         "ipv6.ignore-auto-dns", "yes" if dns else "no")
+    if uuid in run("-g", "UUID", "connection", "show", "--active")[1].split():
+        must("--wait", "45", "connection", "up", "uuid", uuid, timeout=55)
+
+
+def join(wish):
+    ssid, password = str(wish["ssid"]), str(wish["password"])
+    if not 1 <= len(ssid.encode()) <= 32:
+        sys.exit("The name takes 1 to 32 characters")
+    if password and not (8 <= len(password) <= 63 and password.isprintable()):
+        sys.exit("The password takes 8 to 63 characters")
+    before = run("-g", "UUID", "connection", "show")[1].split()
+    must("connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid, "802-11-wireless.hidden", "yes",
+         *(["802-11-wireless-security.key-mgmt", "wpa-psk"] if password else []))
+    new = [u for u in run("-g", "UUID", "connection", "show")[1].split() if u not in before]
+    if len(new) != 1:
+        sys.exit("NetworkManager did not keep the network")
+    # The password goes in by stdin: an argument can be read by every program.
+    secret = ["passwd-file", "/dev/stdin"] if password else []
+    code, _, error = run("--wait", "45", "connection", "up", "uuid", new[0], *secret, timeout=55,
+                         text=f"802-11-wireless-security.psk:{password}\n" if password else None)
+    if code:
+        run("connection", "delete", "uuid", new[0])
+        if "ecrets were required" in error or "no secrets" in error.lower():
+            sys.exit("The password was not accepted")
+        sys.exit(reason(error) or "Could not connect")
+
+
+def main():
+    match sys.argv[1:]:
+        case ["status"]:
+            status()
+        case ["up" | "down" as verb, uuid]:
+            must("--wait", "45", "connection", verb, "uuid", uuid, timeout=55)
+        case ["forget", uuid]:
+            must("connection", "delete", "uuid", uuid)
+        case ["auto", uuid, "yes" | "no" as on]:
+            must("connection", "modify", "uuid", uuid, "connection.autoconnect", on)
+        case ["address", uuid]:
+            address(uuid, json.load(sys.stdin))
+        case ["join"]:
+            join(json.load(sys.stdin))
+        case _:
+            sys.exit(__doc__)
+
+
+main()

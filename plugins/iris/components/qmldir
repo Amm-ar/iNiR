@@ -34,6 +34,13 @@ IrisConfigDrag 1.0 IrisConfigDrag.qml
 IrisWheelPicker 1.0 IrisWheelPicker.qml
 IrisSpring 1.0 IrisSpring.qml
 IrisNetworkList 1.0 IrisNetworkList.qml
+IrisNetworkWifi 1.0 IrisNetworkWifi.qml
+IrisNetworkProfile 1.0 IrisNetworkProfile.qml
+IrisNetworkCable 1.0 IrisNetworkCable.qml
+IrisNetworkMobile 1.0 IrisNetworkMobile.qml
+IrisNetworkHotspot 1.0 IrisNetworkHotspot.qml
+IrisNetworkField 1.0 IrisNetworkField.qml
+IrisNetworkRow 1.0 IrisNetworkRow.qml
 IrisBluetoothList 1.0 IrisBluetoothList.qml
 IrisGlassPane 1.0 IrisGlassPane.qml
 IrisLightWash 1.0 IrisLightWash.qml
