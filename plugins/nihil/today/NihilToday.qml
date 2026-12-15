@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.services
 import qs.modules.common
 import qs.modules.nihil.style
@@ -22,7 +23,7 @@ Item {
     property var unfolded: ({})
     readonly property var rows: {
         if (!(Config.options?.notifications?.groupByApp ?? true))
-            return root.notices.map(entry => ({ entry: entry, head: false, more: 0, key: "", ids: [] }))
+            return root.notices.map(entry => ({ id: "n" + entry.notificationId, entry: entry, head: false, more: 0, key: "", ids: [] }))
         const groups = new Map()
         for (const entry of root.notices) {
             const key = root.groupKey(entry)
@@ -32,9 +33,9 @@ Item {
         const rows = []
         groups.forEach((entries, key) => {
             const ids = entries.map(entry => entry.notificationId), open = root.unfolded[key] === true
-            if (entries.length > 1 && open) rows.push({ entry: entries[0], head: true, more: 0, key: key, ids: ids })
+            if (entries.length > 1 && open) rows.push({ id: "g" + key, entry: entries[0], head: true, more: 0, key: key, ids: ids })
             for (const entry of entries.length > 1 && !open ? entries.slice(0, 1) : entries)
-                rows.push({ entry: entry, head: false, more: open ? 0 : entries.length - 1, key: key, ids: ids })
+                rows.push({ id: "n" + entry.notificationId, entry: entry, head: false, more: open ? 0 : entries.length - 1, key: key, ids: ids })
         })
         return rows
     }
@@ -46,12 +47,45 @@ Item {
         root.unfolded = Object.assign({}, root.unfolded, { [key]: !folded })
     }
     function dropAll(ids: var): void {
-        for (const id of Array.from(ids)) Notifications.discardNotification(id)
+        Notifications.discardNotifications(Array.from(ids))
+    }
+    // Every card in sight slides off, one a moment after the other, then the list is cleared.
+    function sweep(): void {
+        if (clearing.running) return
+        const cards = []
+        for (let i = 0; i < notes.count; i++) {
+            const card = notes.itemAt(i), y = card?.mapToItem(stream, 0, 0).y ?? -1
+            if (card && y + card.height > 0 && y < stream.height) cards.push(card)
+        }
+        clearing.cards = cards
+        clearing.ids = root.notices.map(entry => entry.notificationId)
+        clearing.next = 0
+        clearing.start()
+    }
+    Timer {
+        id: clearing
+        property var cards: []
+        property var ids: []
+        property int next: 0
+        interval: clearing.next < clearing.cards.length ? Math.round(NihilStyle.durationShort / 3) : NihilStyle.durationMedium
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (clearing.next < clearing.cards.length) { clearing.cards[clearing.next++]?.item?.leave(true); return }
+            clearing.stop()
+            clearing.cards = []
+            // One that arrived meanwhile was not asked to go.
+            if (root.notices.every(entry => clearing.ids.includes(entry.notificationId))) Notifications.discardAllNotifications()
+            else Notifications.discardNotifications(clearing.ids)
+        }
     }
     readonly property real idealWidth: NihilStyle.s(348)
     readonly property real idealHeight: Math.min(NihilStyle.s(640), stream.topPad + stack.implicitHeight + root.side)
 
     Component.onCompleted: Notifications.ensureInitialized()
+    property bool settled: false
+    onOpenChanged: { root.settled = false; if (root.open) calm.restart() }
+    Timer { id: calm; running: root.open; interval: 600; onTriggered: root.settled = true }
 
     function go(at: int): void {
         if (at < 0) return calendar.forceActiveFocus()
@@ -81,6 +115,15 @@ Item {
             id: stack
             width: parent.width
             spacing: NihilStyle.s(6)
+            // The rest glide into the gap a card leaves; one that arrives while the list is open fades in.
+            move: Transition {
+                NumberAnimation { properties: "y"; duration: NihilStyle.durationMedium; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; to: 1; duration: NihilStyle.durationShort }
+            }
+            add: Transition {
+                enabled: root.settled
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: NihilStyle.durationMedium }
+            }
 
             NHead {
                 id: head
@@ -105,7 +148,7 @@ Item {
                     icon: "delete_sweep"
                     iconSize: NihilStyle.s(16)
                     Accessible.name: Translation.tr("Clear all")
-                    onClicked: Notifications.discardAllNotifications()
+                    onClicked: root.sweep()
                 }
             }
 
@@ -127,10 +170,11 @@ Item {
 
             Repeater {
                 id: notes
-                // Delete draws the list anew: the keys stay at the same place in it.
+                // Delete takes the card that holds the keys: they stay at the same place in the list.
                 property int held: -1
-                model: root.rows.slice(0, 60)
-                onModelChanged: if (notes.held >= 0) Qt.callLater(() => {
+                // By id: a card that stays is the same one, so a swipe on it goes on while another leaves.
+                model: ScriptModel { values: root.rows.slice(0, 60); objectProp: "id" }
+                onCountChanged: if (notes.held >= 0) Qt.callLater(() => {
                     root.go(Math.min(notes.held, notes.count - 1))
                     notes.held = -1
                 })
@@ -140,7 +184,7 @@ Item {
                     required property int index
                     width: stack.width
                     sourceComponent: slot.modelData.head ? groupHead : noticeCard
-                    Keys.onDeletePressed: { notes.held = slot.index; slot.item.drop() }
+                    Keys.onDeletePressed: { notes.held = slot.index; slot.item.leave(false) }
                     Keys.onUpPressed: root.go(slot.index - 1)
                     Keys.onDownPressed: root.go(slot.index + 1)
                     Component {

@@ -26,7 +26,10 @@ MouseArea {
 
     opacity: swipe.fade
     transform: Translate { x: swipe.offset }
-    NSwipe { id: swipe; onSwiped: root.drop() }
+    // `swept`: the whole list goes at once after this, so the card only slides off.
+    property bool swept: false
+    function leave(swept: bool): void { root.swept = swept ?? false; swipe.leave() }
+    NSwipe { id: swipe; onSwiped: if (!root.swept) root.drop() }
 
     NAppIcon {
         id: mark
@@ -66,7 +69,7 @@ MouseArea {
         iconSize: NihilStyle.s(14)
         activeFocusOnTab: false
         Accessible.name: Translation.tr("Dismiss all")
-        onClicked: root.drop()
+        onClicked: root.leave(false)
     }
     NFocusRing { round: NihilStyle.radiusCard }
 }

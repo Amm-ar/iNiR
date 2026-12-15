@@ -50,7 +50,10 @@ MouseArea {
 
     opacity: swipe.fade
     transform: Translate { x: swipe.offset }
-    NSwipe { id: swipe; onSwiped: root.drop() }
+    // `swept`: the whole list goes at once after this, so the card only slides off.
+    property bool swept: false
+    function leave(swept: bool): void { root.swept = swept ?? false; swipe.leave() }
+    NSwipe { id: swipe; onSwiped: if (!root.swept) root.drop() }
 
     // The cards under a folded group: only the lip that looks out, since the glass would show the rest.
     Item {
@@ -143,7 +146,7 @@ MouseArea {
         iconSize: NihilStyle.s(14)
         activeFocusOnTab: false
         Accessible.name: root.more > 0 ? Translation.tr("Dismiss all") : Translation.tr("Dismiss")
-        onClicked: root.drop()
+        onClicked: root.leave(false)
     }
     NFocusRing { round: NihilStyle.radiusCard }
 }

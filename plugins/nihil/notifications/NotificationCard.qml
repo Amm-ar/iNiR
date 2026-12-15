@@ -116,6 +116,6 @@ MouseArea {
         icon: "close"
         iconSize: NihilStyle.s(14)
         Accessible.name: Translation.tr("Dismiss")
-        onClicked: Notifications.discardNotification(root.notice.id)
+        onClicked: swipe.leave()
     }
 }

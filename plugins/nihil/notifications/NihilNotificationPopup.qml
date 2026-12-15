@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Services.Notifications
 import qs
 import qs.services
@@ -47,9 +48,11 @@ Item {
         y: NihilStyle.s(10)
         width: parent.width - x * 2
         spacing: NihilStyle.spacing
+        move: Transition { NumberAnimation { properties: "y"; duration: NihilStyle.durationMedium; easing.type: Easing.OutCubic } }
 
         Repeater {
-            model: root.carried
+            // By id, so one leaving neither redraws the others nor cuts a swipe on them short.
+            model: ScriptModel { values: root.carried; objectProp: "id" }
             NotificationCard {
                 required property var modelData
                 width: stack.width

@@ -592,7 +592,12 @@ Singleton {
     }
 
     function discardNotificationsForApp(appName) {
-        const doomed = root.list.filter(notif => notif.appName === appName)
+        root.discardNotifications(root.list.filter(notif => notif.appName === appName).map(notif => notif.notificationId))
+    }
+
+    // Several at once: the list changes a single time.
+    function discardNotifications(ids) {
+        const doomed = root.list.filter(notif => ids.includes(notif.notificationId))
         if (doomed.length === 0)
             return
         for (const notif of doomed) {
@@ -602,7 +607,7 @@ Singleton {
                 notif.timer = null;
             }
         }
-        root.list = root.list.filter(notif => notif.appName !== appName)
+        root.list = root.list.filter(notif => !doomed.includes(notif))
         triggerListChange();
         notifFileView.setText(stringifyList(root.list));
         for (const notif of doomed) {
