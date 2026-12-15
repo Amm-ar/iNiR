@@ -4124,26 +4124,26 @@
   {
    "name": "thermals",
    "family": "shared",
-   "description": "Temperatures and fan; a quiet fan on ThinkPads with thinkpad_acpi fan_control=1.",
+   "description": "Temperatures and fan; a quiet or stopped fan on ThinkPads with thinkpad_acpi fan_control=1.",
    "notes": "",
    "example": "",
    "functions": [
     {
      "name": "status",
      "args": [],
-     "description": "Print the CPU and SSD temperature, the fan speed and whether the quiet fan is on",
+     "description": "Print the CPU and SSD temperature, the fan speed and the fan mode",
      "values": []
     },
     {
-     "name": "quiet",
+     "name": "fan",
      "args": [
-      "state"
+      "mode"
      ],
-     "description": "Quiet fan: `on`, `off` or `toggle`",
+     "description": "Set the fan to `auto`, `quiet` (a low fixed speed) or `off`; the last two go back to auto when the CPU is hot",
      "values": [
-      "on",
-      "off",
-      "toggle"
+      "auto",
+      "quiet",
+      "off"
      ]
     }
    ]

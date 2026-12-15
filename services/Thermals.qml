@@ -6,15 +6,15 @@ import Quickshell
 import Quickshell.Io
 import qs.modules.common
 
-// CPU and SSD temperature and fan speed, and a quiet fan on ThinkPads (thermals.quietFan). The fixed fan level is
-// set only through the power helper with the thinkpad_acpi watchdog armed, renewed here; if the shell stops, the
-// firmware takes the fan back. Above hotC it goes back to auto until the CPU is below coolC.
+// CPU and SSD temperature and fan speed, and a quiet or stopped fan on ThinkPads (thermals.fan). A fixed level is set
+// only through the power helper with the thinkpad_acpi watchdog armed, renewed here; if the shell stops, the firmware
+// takes the fan back. At hotC it goes back to auto until the CPU is below coolC.
 Singleton {
     id: root
 
     readonly property string helperPath: "/usr/local/libexec/inir-power-limits"
-    readonly property int hotC: 75
-    readonly property int coolC: 65
+    readonly property int hotC: root.mode === "off" ? 60 : 75
+    readonly property int coolC: root.mode === "off" ? 50 : 65
 
     property bool helperInstalled: false
     property bool fanControl: false // thinkpad_acpi loaded with fan_control=1
@@ -27,33 +27,36 @@ Singleton {
     property int fanRpm: -1
     property string fanLevel: ""
 
-    readonly property bool quietWanted: Config.options?.thermals?.quietFan ?? false
-    readonly property bool quietAvailable: root.helperInstalled && root.fanControl
-    property bool quietApplied: false
+    readonly property var modes: ["auto", "quiet", "off"]
+    readonly property string mode: {
+        const m = Config.options?.thermals?.fan ?? "auto"
+        return root.modes.includes(m) ? m : "auto"
+    }
+    readonly property bool fanAvailable: root.helperInstalled && root.fanControl
+    property string applied: "auto"
     property bool hot: false
 
     // Panels that show the readings ask for faster updates while they are open.
     property int watchers: 0
 
-    /// Temperatures and fan; a quiet fan on ThinkPads with thinkpad_acpi fan_control=1.
+    /// Temperatures and fan; a quiet or stopped fan on ThinkPads with thinkpad_acpi fan_control=1.
     IpcHandler {
         target: "thermals"
 
-        /// Print the CPU and SSD temperature, the fan speed and whether the quiet fan is on
+        /// Print the CPU and SSD temperature, the fan speed and the fan mode
         function status(): string {
             const t = v => v >= 0 ? `${Math.round(v)}°C` : "?"
-            const mode = !root.quietWanted ? "auto"
-                : !root.quietAvailable ? "quiet unavailable (needs the power helper and fan_control=1)"
-                : root.hot ? "quiet, on auto while hot" : "quiet"
+            const mode = root.mode === "auto" ? "auto"
+                : !root.fanAvailable ? `${root.mode} unavailable: needs the power helper and fan_control=1`
+                : root.hot ? `${root.mode}, on auto until below ${root.coolC}°C` : root.mode
             return `cpu ${t(root.cpuC)}, ssd ${t(root.ssdC)}, fan ${root.fanRpm >= 0 ? root.fanRpm + " rpm" : "?"} (${mode})`
         }
-        /// Quiet fan: `on`, `off` or `toggle`
-        function quiet(state: string): string {
-            const s = String(state ?? "").trim().toLowerCase()
-            const want = s === "toggle" ? !root.quietWanted : s === "on" ? true : s === "off" ? false : null
-            if (want === null) return "use on, off or toggle"
-            Config.setNestedValue("thermals.quietFan", want)
-            return want ? (root.quietAvailable ? "quiet" : "on, but unavailable: needs the power helper and fan_control=1") : "auto"
+        /// Set the fan to `auto`, `quiet` (a low fixed speed) or `off`; the last two go back to auto when the CPU is hot
+        function fan(mode: string): string {
+            const m = String(mode ?? "").trim().toLowerCase()
+            if (!root.modes.includes(m)) return "use auto, quiet or off"
+            Config.setNestedValue("thermals.fan", m)
+            return m === "auto" || root.fanAvailable ? m : `${m}, but unavailable: needs the power helper and fan_control=1`
         }
     }
 
@@ -79,7 +82,6 @@ Singleton {
         }
         onExited: {
             root.read()
-            root._applyQuiet()
         }
     }
 
@@ -109,53 +111,54 @@ Singleton {
         onExited: root._checkHeat()
     }
     Timer {
-        interval: root.watchers > 0 ? 3000 : root.quietApplied || root.hot ? 10000 : 60000
+        interval: root.watchers > 0 ? 3000 : root.mode !== "auto" ? 5000 : 60000
         repeat: true
         running: root._cpuPath.length > 0 || root._fanPath.length > 0
         onTriggered: root.read()
     }
 
-    // ─── Quiet fan ───
-    onQuietWantedChanged: root._applyQuiet()
-    onQuietAvailableChanged: root._applyQuiet()
-
-    function _applyQuiet(): void {
-        if (detector.running) return
-        const want = root.quietWanted && root.quietAvailable && !root.hot
-        if (want && !root.quietApplied) { root.quietApplied = true; root._fan("quiet") }
-        else if (!want && root.quietApplied) { root.quietApplied = false; root._fan("auto") }
-        if (!root.quietWanted) root.hot = false
+    // ─── Fan ───
+    onModeChanged: {
+        root.hot = root.cpuC >= root.hotC
+        root._applyFan()
     }
+    onFanAvailableChanged: root._applyFan()
+
     function _checkHeat(): void {
-        if (!root.quietWanted || root.cpuC < 0) return
-        if (!root.hot && root.cpuC >= root.hotC) { root.hot = true; root._applyQuiet() }
-        else if (root.hot && root.cpuC < root.coolC) { root.hot = false; root._applyQuiet() }
+        if (root.cpuC >= root.hotC) root.hot = true
+        else if (root.cpuC < root.coolC) root.hot = false
+        root._applyFan()
     }
-    // The watchdog runs out after 120 s.
+    function _applyFan(): void {
+        const target = root.fanAvailable && root.cpuC >= 0 && !root.hot ? root.mode : "auto"
+        if (target === root.applied) return
+        root.applied = target
+        root._setFan(target)
+    }
+    // Sets the level again as well as the watchdog (60 s for off): a resume from sleep puts the fan on auto.
     Timer {
-        interval: 60000
+        interval: 25000
         repeat: true
-        running: root.quietApplied
-        onTriggered: root._fan("keep")
+        running: root.applied !== "auto"
+        onTriggered: root._setFan(root.applied)
     }
 
-    property var _queue: []
-    function _fan(mode: string): void {
-        root._queue = root._queue.concat([mode])
-        if (!fanWriter.running) root._next()
-    }
-    function _next(): void {
-        if (root._queue.length === 0) return
-        fanWriter.command = ["pkexec", root.helperPath, "fan", root._queue[0]]
-        root._queue = root._queue.slice(1)
+    property string _next: ""
+    function _setFan(level: string): void {
+        if (fanWriter.running) { root._next = level; return }
+        fanWriter.command = ["pkexec", root.helperPath, "fan", level]
         fanWriter.running = true
     }
     Process {
         id: fanWriter
         onExited: code => {
-            if (code !== 0) console.warn(`[Thermals] fan ${fanWriter.command[3]} failed (exit ${code})`)
-            root.read()
-            root._next()
+            // 3: the helper found the CPU too hot to stop the fan and left it on auto.
+            if (code === 3) { root.hot = true; root.applied = "auto" }
+            else if (code !== 0) console.warn(`[Thermals] fan ${fanWriter.command[3]} failed (exit ${code})`)
+            const next = root._next
+            root._next = ""
+            if (next.length > 0) root._setFan(next)
+            else root.read()
         }
     }
 }

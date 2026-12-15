@@ -4,8 +4,20 @@
 # are found here, never passed in; "max" and "on" give back what the hardware allows.
 set -eu
 
-usage() { echo "usage: inir-power-limits gpu <MHz|max> | turbo <on|off> | fan <auto|quiet|keep> | status" >&2; exit 2; }
+usage() { echo "usage: inir-power-limits gpu <MHz|max> | turbo <on|off> | fan <auto|quiet|off> | status" >&2; exit 2; }
 fan=/proc/acpi/ibm/fan
+hwmon=/sys/class/hwmon
+fan_off_max=65 # °C: a fan is never stopped, or kept stopped, at or above this
+
+# The CPU package in whole °C, nothing when it can't be read.
+cpu_temp() {
+  for h in "$hwmon"/hwmon*; do
+    case "$(cat "$h/name" 2>/dev/null)" in coretemp|k10temp|zenpower) ;; *) continue ;; esac
+    t=$(cat "$h/temp1_input" 2>/dev/null) || continue
+    case "$t" in ''|*[!0-9]*) continue ;; esac
+    echo $((t / 1000)); return
+  done
+}
 
 # One "max rp0 rpn min" line of files per GPU: i915 names them under the card, xe under each tile's GT.
 gpu_files() {
@@ -71,7 +83,13 @@ case "$1" in
     case "$2" in
       auto) printf 'watchdog 0' > "$fan"; printf 'level auto' > "$fan" ;;
       quiet) printf 'watchdog 120' > "$fan"; printf 'level 2' > "$fan" ;;
-      keep) printf 'watchdog 120' > "$fan" ;;
+      off)
+        t=$(cpu_temp)
+        if [ -z "$t" ] || [ "$t" -ge "$fan_off_max" ]; then
+          printf 'watchdog 0' > "$fan"; printf 'level auto' > "$fan"
+          echo "fan left on auto: CPU at ${t:-unknown} °C" >&2; exit 3
+        fi
+        printf 'watchdog 60' > "$fan"; printf 'level 0' > "$fan" ;;
       *) usage ;;
     esac ;;
   *) usage ;;

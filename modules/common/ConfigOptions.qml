@@ -375,8 +375,8 @@ JsonAdapter {
     }
 
     property JsonObject thermals: JsonObject {
-        // ThinkPads with thinkpad_acpi fan_control=1 and the power helper; the fan goes back to auto when hot.
-        property bool quietFan: false
+        // ThinkPads with thinkpad_acpi fan_control=1 and the power helper; quiet and off go back to auto when hot.
+        property string fan: "auto" // "auto" | "quiet" | "off"
     }
 
     property JsonObject hub: JsonObject {

@@ -3011,7 +3011,7 @@
         "preferredProfile": ""
     },
     "thermals": {
-        "quietFan": false
+        "fan": "auto"
     },
     "voiceSearch": {
         "duration": 5,
