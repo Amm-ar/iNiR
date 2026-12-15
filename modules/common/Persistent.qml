@@ -135,8 +135,8 @@ Singleton {
                 property string screen: ""
                 property real brightness: -1
                 property real dimmedTo: -1
-                property bool gpu: false
-                property bool turbo: false
+                property int gpuBefore: -1
+                property bool turboOff: false
             }
 
             property JsonObject orbit: JsonObject {

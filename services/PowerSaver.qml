@@ -66,7 +66,10 @@ Singleton {
         id: helperCheck
         command: ["/bin/sh", "-c", "[ -x \"$1\" ] && \"$1\" status", "power-saver", root.helperPath]
         stdout: SplitParser { onRead: data => root.limits = data.trim() }
-        onExited: code => root.helperInstalled = code === 0
+        onExited: code => {
+            root.helperInstalled = code === 0
+            if (root._applyAfterCheck) { root._applyAfterCheck = false; if (root.active) root._limits(true) }
+        }
     }
 
     property bool _started: false
@@ -76,7 +79,7 @@ Singleton {
         if (want && !root.active) root._enter()
         else if (!want && root.active) root._leave()
         // GPU clock and turbo do not survive a reboot; the rest does.
-        else if (want && !root._started) root._limits(true)
+        else if (want && !root._started) root._applyLimits()
         root._started = true
     }
 
@@ -103,7 +106,7 @@ Singleton {
             m.setBrightness(dim)
         }
 
-        root._limits(true)
+        root._applyLimits()
     }
 
     function _leave(): void {
@@ -129,21 +132,36 @@ Singleton {
 
     // ─── GPU clock and turbo, through the helper ───
     property var _queue: []
+    // The limits in force are read first: another tool's lower cap is kept, and what was there comes back.
+    property bool _applyAfterCheck: false
+    function _applyLimits(): void {
+        root._applyAfterCheck = true
+        if (!helperCheck.running) helperCheck.running = true
+    }
     function _limits(on: bool): void {
         if (!root.helperInstalled) return
         const st = Persistent.states.powerSaver
         const mhz = root.options?.gpuMaxMhz ?? 0
-        const turbo = root.options?.cpuTurbo ?? true
-        if (on && mhz > 0) { root._run(["gpu", String(mhz)]); st.gpu = true }
-        else if (st.gpu) { root._run(["gpu", "max"]); st.gpu = false }
-        if (on && !turbo) { root._run(["turbo", "off"]); st.turbo = true }
-        else if (st.turbo) { root._run(["turbo", "on"]); st.turbo = false }
+        const gpuNow = Number(/gpu=(\d+)/.exec(root.limits)?.[1] ?? -1)
+        if (on && mhz > 0 && gpuNow > 0) {
+            if (st.gpuBefore < 0) st.gpuBefore = gpuNow
+            root._run(["gpu", String(Math.min(mhz, st.gpuBefore))])
+        } else if (st.gpuBefore > 0) {
+            root._run(["gpu", String(st.gpuBefore)])
+            st.gpuBefore = -1
+        }
+        if (on && !(root.options?.cpuTurbo ?? true)) {
+            if (/turbo=on/.test(root.limits)) { root._run(["turbo", "off"]); st.turboOff = true }
+        } else if (st.turboOff) {
+            root._run(["turbo", "on"])
+            st.turboOff = false
+        }
     }
     // Changed while unplugged: the limits follow now, not at the next unplug.
     Connections {
         target: root.active ? root.options : null
-        function onGpuMaxMhzChanged(): void { root._limits(true) }
-        function onCpuTurboChanged(): void { root._limits(true) }
+        function onGpuMaxMhzChanged(): void { root._applyLimits() }
+        function onCpuTurboChanged(): void { root._applyLimits() }
     }
     function _run(args: var): void {
         root._queue = root._queue.concat([args])
