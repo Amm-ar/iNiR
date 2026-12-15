@@ -122,6 +122,7 @@ QtObject {
         target: sddm
         function onLoginSucceeded() { core.signingIn = true; core.succeeded = true; core.granted() }
         function onLoginFailed() {
+            core.notice = ""
             core.signingIn = false
             core.failed = true
             if (core.field) { core.field.text = ""; core.field.forceActiveFocus() }
