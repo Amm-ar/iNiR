@@ -6,14 +6,22 @@ set -eu
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 usage() { echo "usage: inir-sim-slot <slot number|rescan>" >&2; exit 2; }
-value() { mmcli -m any -K 2>/dev/null | sed -n "s/^modem\.generic\.$1 *: //p"; }
-# The modem leaves and comes back on a slot change.
-wait_sim() {
-  n=0
-  while [ "$n" -lt 20 ]; do
-    sleep 2
-    case "$(value sim)" in /*) return 0 ;; esac
+value() { mmcli -m any -K 2>/dev/null | sed -n "s/^modem\.$1 *: //p"; }
+# Switch to a slot and wait for its SIM. The old modem object stays a moment after the change and still shows the old
+# SIM, so only a new object counts. Fails when the slot turns out empty.
+use_slot() {
+  before=$(value dbus-path)
+  mmcli -m any --set-primary-sim-slot="$1" >/dev/null || return 1
+  n=0 empty=0
+  while [ "$n" -lt 30 ]; do
+    sleep 1
     n=$((n + 1))
+    now=$(value dbus-path)
+    case "$now" in /*) ;; *) continue ;; esac
+    [ "$now" != "$before" ] && [ "$(value 'generic\.primary-sim-slot')" = "$1" ] || continue
+    case "$(value "generic\.sim-slots\.value\[$1\]")" in /?*) return 0 ;; esac
+    empty=$((empty + 1))
+    [ "$empty" -lt 4 ] || return 1
   done
   return 1
 }
@@ -21,23 +29,26 @@ wait_sim() {
 [ "$#" -eq 1 ] || usage
 case "$1" in rescan|[1-9]) ;; *) usage ;; esac
 
-count=$(value 'sim-slots\.length')
-current=$(value primary-sim-slot)
+count=$(value 'generic\.sim-slots\.length')
+current=$(value 'generic\.primary-sim-slot')
 case "$count" in ''|*[!0-9]*) count=0 ;; esac
 [ "$count" -ge 2 ] || { echo "no modem with more than one SIM slot" >&2; exit 1; }
 case "$current" in [1-9]) ;; *) current=1 ;; esac
 
 if [ "$1" = rescan ]; then
-  target=$((current % count + 1))
+  # Away and back makes the modem read the card in the slot again.
+  other=$((current % count + 1))
+  found=no
+  use_slot "$other" && found=yes
+  if ! use_slot "$current"; then
+    [ "$found" = yes ] && use_slot "$other" || { echo "no SIM found" >&2; exit 3; }
+  fi
 else
-  target=$1
-  [ "$target" -le "$count" ] || usage
+  [ "$1" -le "$count" ] || usage
+  if [ "$1" != "$current" ] && ! use_slot "$1"; then
+    use_slot "$current" || true
+    echo "no SIM in slot $1" >&2
+    exit 3
+  fi
 fi
-
-mmcli -m any --set-primary-sim-slot="$target" >/dev/null
-if ! wait_sim; then
-  # Nothing in that slot: back to the one in use, which is read again on the way.
-  mmcli -m any --set-primary-sim-slot="$current" >/dev/null 2>&1 || true
-  wait_sim || { echo "no SIM found" >&2; exit 3; }
-fi
-echo "slot $(value primary-sim-slot)"
+echo "slot $(value 'generic\.primary-sim-slot')"

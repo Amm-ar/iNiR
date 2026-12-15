@@ -54,6 +54,9 @@ Singleton {
         : root.connected ? Translation.tr("Connected")
         : root.carrier.length > 0 ? Translation.tr("Not connected") : Translation.tr("Searching…")
 
+    // The bar on the focused screen opens its mobile data panel.
+    signal panelRequested()
+
     // Panels that show it ask for faster updates while they are open.
     property int watchers: 0
     onWatchersChanged: if (root.watchers > 0) root.refresh()
@@ -67,8 +70,10 @@ Singleton {
             if (!root.present || !root.radioOn || root.simMissing) return root.statusText
             const profile = root.profiles.find(p => p.uuid === root.activeProfile)?.name ?? ""
             return `${root.carrier || root.simCarrier}${root.roaming ? " (roaming)" : ""}, ${root.technology || "?"}, signal ${root.signal}%, ${root.statusText}`
-                + (profile ? ` with ${profile}` : "") + `, SIM slot ${root.slot} of ${root.slotCount}`
+                + (profile && root.connected ? ` with ${profile}` : "") + `, SIM slot ${root.slot} of ${root.slotCount}`
         }
+        /// Open or close the mobile data panel on the bar
+        function panel(): void { root.panelRequested() }
         /// Turn the mobile radio `on`, `off` or `toggle`
         function radio(state: string): string {
             const s = String(state ?? "").trim().toLowerCase()
