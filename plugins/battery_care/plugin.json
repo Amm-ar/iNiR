@@ -1,0 +1,12 @@
+{
+    "id": "battery_care",
+    "kind": "component",
+    "name": "Battery care",
+    "summary": "Battery health, its history, charge threshold presets and charging to 100% once",
+    "icon": "battery_profile",
+    "version": "1.0.0",
+    "provides": "modules/battery_care",
+    "parts": {
+        "panel": "Panel.qml"
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "opencode-theme",
+  "label": "OpenCode (inir.json)",
+  "module": "opencode-theme.sh",
+  "category": "editor",
+  "configKey": "appearance.wallpaperTheming.enableOpenCode",
+  "inputs": ["app-palette.json", "palette.json", "terminal.json", "material_colors.scss"],
+  "description": "Run inir-accel opencode-themegen so ~/.config/opencode/themes/inir.json follows the palette."
+}

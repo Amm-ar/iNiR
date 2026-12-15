@@ -89,6 +89,8 @@ source ./sdata/lib/uninstall.sh
 source ./sdata/lib/user-modifications.sh
 source ./sdata/lib/cli-binary.sh
 source ./sdata/lib/hub-plugins.sh
+source ./sdata/lib/local-plugins.sh
+source ./sdata/lib/desktop-cleanup.sh
 source ./sdata/lib/prebuilt.sh
 
 prevent_sudo_or_root
@@ -543,6 +545,7 @@ show_help() {
     tui_list_item "config      View and edit shell settings"
     tui_list_item "theme       Change wallpaper and color scheme"
     tui_list_item "extras      Install optional extras (iNiR-Walls / SDDM / YAMIS icons)"
+    tui_list_item "desktops    Switch to SDDM, then remove GNOME, KDE and other old desktops"
     tui_section_end
 
     tui_section_start "Options"
@@ -1564,6 +1567,8 @@ run_install() {
     echo ""
     show_install_completion
 
+    desktop_cleanup_offer
+
     # On Void, enabling a runit service starts it immediately. NetworkManager
     # may replace the installer-provided dhcpcd/wpa_supplicant stack and briefly
     # interrupt networking, while SDDM may take over the display. Offer both
@@ -2282,7 +2287,7 @@ run_update() {
     if [[ "$(realpath "$REPO_ROOT")" != "$(realpath "$hub_runtime" 2>/dev/null)" ]]; then
         tui_info "Fetching your families from the hub..."
         # shellcheck disable=SC2086
-        if ! needed="$(hub_plugins_needed "$hub_runtime" "$REPO_ROOT")" || ! hub_fetch_plugins "$(get_repo_version)" $needed; then
+        if ! local_plugins_claim || ! needed="$(set -o pipefail; hub_plugins_needed "$hub_runtime" "$REPO_ROOT" | local_plugins_filter)" || ! hub_fetch_plugins "$(get_repo_version)" $needed; then
             local cause
             cause="$(_net_cause https://inir.space/hub/index.json github.com)"
             if [[ -n "$cause" ]]; then
@@ -2446,6 +2451,7 @@ run_update() {
         _update_rollback_failure "$snapshot_id" "Hub installation failed"
         return 25
     fi
+    local_plugins_install "$II_TARGET" || tui_warn "Some of this repo's own plugins were not updated"
     # The new runtime and family assets are now in place. Refresh the native
     # font integration before restarting into them.
     bash "$II_TARGET/scripts/lib/link-bundled-fonts.sh" || tui_warn "Could not register bundled fonts; run inir doctor"
@@ -2674,7 +2680,7 @@ COMMAND=""
 SUBCMD_ARGS=()
 while [[ $# -gt 0 ]]; do
     case $1 in
-        install|reinstall|update|provider|repair-provider|doctor|rollback|my-changes|uninstall|status|config|theme|info|backup|logs|extras)
+        install|reinstall|update|provider|repair-provider|doctor|rollback|my-changes|uninstall|status|config|theme|info|backup|logs|extras|desktops)
             COMMAND="$1"; shift
             SUBCMD_ARGS=("$@")
             break
@@ -2848,5 +2854,9 @@ case "$COMMAND" in
     backup) run_backup "${SUBCMD_ARGS[@]}" ;;
     logs) run_logs ;;
     extras) run_extras ;;
+    desktops)
+        [[ " ${SUBCMD_ARGS[*]} " != *" -y "* && " ${SUBCMD_ARGS[*]} " != *" --yes "* ]] || ask=false
+        detect_distro
+        run_desktops ;;
     "") while tui_menu; do :; done ;;
 esac

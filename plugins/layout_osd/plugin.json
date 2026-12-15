@@ -1,0 +1,12 @@
+{
+    "id": "layout_osd",
+    "kind": "component",
+    "name": "Keyboard layout indicator",
+    "summary": "Shows the new typing language in the middle of the screen when you switch layouts",
+    "icon": "keyboard",
+    "version": "1.0.0",
+    "provides": "modules/layout_osd",
+    "parts": {
+        "panel": "Panel.qml"
+    }
+}

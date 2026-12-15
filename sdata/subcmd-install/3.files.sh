@@ -141,13 +141,15 @@ case "${SKIP_QUICKSHELL}" in
       return 1
     fi
     # shellcheck disable=SC2086
-    if hub_needed="$(hub_plugins_needed "$II_TARGET" "$II_SOURCE")" \
+    if local_plugins_claim && hub_needed="$(set -o pipefail; hub_plugins_needed "$II_TARGET" "$II_SOURCE" | local_plugins_filter)" \
         && hub_fetch_plugins "$(get_repo_version)" $hub_needed && hub_install_plugins $hub_needed; then
       log_success "Families installed from the hub"
     else
       log_error "Could not install the families from the hub, so the shell has nothing to show. Run ./setup install again once online"
       return 1
     fi
+    local_plugins_install "$II_TARGET" || log_warning "Some of this repo's own plugins were not installed"
+    [[ "${INSTALL_FIRSTRUN}" != true ]] || local_plugins_hub_extras
     # Install the shipped typefaces before the first login, not on the first
     # theme change. The helper uses the CLI's native integration when available.
     bash "${II_TARGET}/scripts/lib/link-bundled-fonts.sh" || log_warning "Could not register bundled fonts; run inir doctor"

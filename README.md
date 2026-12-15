@@ -56,6 +56,14 @@ cd sd-linux
 ./setup install
 ```
 
+Setup installs the packages, the shell, the plugins in [`plugins/`](plugins/README.md) and SDDM with a matching theme. To remove the desktop that came with the system (GNOME, KDE, XFCE and others, on apt, dnf and pacman):
+
+```bash
+./setup desktops
+```
+
+The first run makes SDDM the login screen. After you have logged in to Niri through it, the second run lists what would go and asks before removing anything. The keyring, network, Bluetooth, portals and file managers stay.
+
 Arch, Fedora, Debian, Ubuntu, Void, AerynOS and NixOS. The [install guide](https://inir.space/docs/install/) has what each one needs. It runs on Niri and Umbriel; Hyprland and Jay support are experimental. [Compositors](https://inir.space/docs/compositors/) shows how to add each.
 
 ## Update

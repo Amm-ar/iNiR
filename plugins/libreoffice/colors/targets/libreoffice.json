@@ -1,0 +1,9 @@
+{
+  "id": "libreoffice",
+  "label": "LibreOffice",
+  "module": "libreoffice.sh",
+  "category": "apps",
+  "configKey": "appearance.wallpaperTheming.enableAppsAndShell",
+  "inputs": ["app-palette.json"],
+  "description": "Write an iNiR colour scheme into LibreOffice's registrymodifications.xcu and select it; skipped while LibreOffice runs."
+}

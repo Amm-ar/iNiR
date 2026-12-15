@@ -1,0 +1,9 @@
+{
+    "id": "libreoffice",
+    "kind": "component",
+    "name": "LibreOffice colours",
+    "summary": "LibreOffice's application colours (around the page, grids, links) in your iNiR palette",
+    "icon": "description",
+    "version": "1.0.0",
+    "provides": "modules/libreoffice"
+}

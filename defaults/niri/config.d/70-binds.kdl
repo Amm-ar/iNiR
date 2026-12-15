@@ -307,6 +307,8 @@ binds {
 
     // Mute
     Mod+Shift+M    { spawn "inir" "audio" "mute"; }
+    Mod+B          { spawn "inir" "battery-care" "toggle"; }
+    Mod+M          { spawn "inir" "mobile" "panel"; }
 }
 
 recent-windows {

@@ -156,6 +156,7 @@ name = "login"
 group = "core"
 arch = "sddm"
 fedora = "sddm"
+debian = "sddm"
 void = "sddm"
 aerynos = "sddm"
 

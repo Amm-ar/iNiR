@@ -1,0 +1,9 @@
+{
+    "id": "opencode_theme",
+    "kind": "component",
+    "name": "OpenCode colours",
+    "summary": "Regenerates ~/.config/opencode/themes/inir.json on every theme change",
+    "icon": "code",
+    "version": "1.0.0",
+    "provides": "modules/opencode_theme"
+}

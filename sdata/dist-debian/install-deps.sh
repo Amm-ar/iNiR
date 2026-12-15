@@ -231,6 +231,9 @@ tui_info "Installing packages from official repositories..."
 
 # Core system packages
 DEBIAN_CORE_PKGS=(
+  # Login screen; apt keeps the current one until ./setup desktops switches
+  sddm
+
   # Basic utilities
   coreutils
   curl
