@@ -1759,6 +1759,20 @@ Item {
             IrisState.islandPageRequest = ""
             if (page === "collapse") { root.expanded = false; return }
             if (IrisState.edit) return
+            // As a tap on the Island, or on the bar's own Control Center button, would.
+            if (page === "tap") {
+                GlobalStates.controlPanelOpen = false
+                if (root.pinned) root.expanded = false
+                else root.openPage(root.tapPage, true, null)
+                return
+            }
+            if (page === "controls") {
+                if (root.expanded) root.expanded = false
+                const button = root.pieceItem("controls")
+                if (button) root.activatePiece("controls", button)
+                else GlobalStates.controlPanelOpen = !GlobalStates.controlPanelOpen
+                return
+            }
             root.openPage(page, true, null)
         }
     }

@@ -57,6 +57,13 @@ QtObject {
         if (open) GlobalStates.barOpen = true
         IrisState.islandPageRequest = open ? "desktop" : "collapse"
     }
+    // From the bar's own button where it has one; without an Island to ask, wherever the panel opens by itself.
+    function _controls(): void {
+        IrisState.islandPageRequest = "controls"
+        if (IrisState.islandPageRequest !== "controls") return
+        IrisState.islandPageRequest = ""
+        GlobalStates.controlPanelOpen = !GlobalStates.controlPanelOpen
+    }
     readonly property var verbs: ({
         owner: "iris",
         actions: {
@@ -82,9 +89,18 @@ QtObject {
         sidebar: {
             opens: side => Config.options?.iris?.sidebars?.[side]?.enable ?? true
         },
-        // iRiS's dashboard is the Island opened on its first page.
+        controlPanel: {
+            toggle: () => { if (GlobalStates.controlPanelOpen) GlobalStates.controlPanelOpen = false; else root._controls() },
+            open: () => { if (!GlobalStates.controlPanelOpen) root._controls() },
+            close: () => { GlobalStates.controlPanelOpen = false }
+        },
+        // iRiS's dashboard is the Island, opened as a tap opens it.
         dashboard: {
-            toggle: () => { if (IrisState.islandExpanded) root._island(false); else root._island(true) },
+            toggle: () => {
+                if (IrisState.islandExpanded) { root._island(false); return }
+                GlobalStates.barOpen = true
+                IrisState.islandPageRequest = "tap"
+            },
             open: () => root._island(true),
             close: () => root._island(false)
         },

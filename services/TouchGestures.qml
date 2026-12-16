@@ -24,9 +24,13 @@ Singleton {
     readonly property var swipes: [
         { key: "swipeLeft", way: "RL", edge: "*" }, { key: "swipeRight", way: "LR", edge: "*" },
         { key: "swipeUp", way: "DU", edge: "*" }, { key: "swipeDown", way: "UD", edge: "*" },
-        { key: "edgeTop", way: "UD", edge: "T" }, { key: "edgeBottom", way: "DU", edge: "B" },
+        { key: "edgeTop", way: "UD", edge: "T", keys: root.topKeys }, { key: "edgeBottom", way: "DU", edge: "B" },
         { key: "edgeLeft", way: "LR", edge: "L" }, { key: "edgeRight", way: "RL", edge: "R" }
     ]
+    // The top edge has three parts. lisgd does not say where along it a finger came in: the pinch reader does.
+    readonly property var topKeys: ["edgeTopLeft", "edgeTop", "edgeTopRight"]
+    property int _topPart: 1
+    function _acts(key: string): bool { return Object.keys(root.actions).includes(String(root.options?.[key] ?? "none")) }
     readonly property var actions: ({
         windowNext: () => NiriService.focusColumnRight(),
         windowPrevious: () => NiriService.focusColumnLeft(),
@@ -67,10 +71,9 @@ Singleton {
         const args = ["lisgd", "-d", root.device, "-w", String(screen.width), "-h", String(screen.height), "-t", String(reach), "-r", "30"]
         let any = false
         for (const s of root.swipes) {
-            const action = String(o?.[s.key] ?? "none")
-            if (!Object.keys(root.actions).includes(action)) continue
+            if (!(s.keys ?? [s.key]).some(key => root._acts(key))) continue
             any = true
-            args.push("-g", `${s.edge === "*" ? o?.fingers ?? 3 : 1},${s.way},${s.edge},*,R,echo ${action}`)
+            args.push("-g", `${s.edge === "*" ? o?.fingers ?? 3 : 1},${s.way},${s.edge},*,R,echo ${s.key}`)
         }
         return any ? args : []
     }
@@ -84,10 +87,13 @@ Singleton {
             daemon.running = true
         }
     }
+    function _swipe(key: string): void {
+        root.run(String(root.options?.[key === "edgeTop" ? root.topKeys[root._topPart] : key] ?? "none"))
+    }
     Process {
         id: daemon
         // A pinch can look like a swipe of some of its fingers: it has been answered already.
-        stdout: SplitParser { onRead: line => { if (!root._pinched && Date.now() - root._pinchedAt > 300) root.run(String(line).trim()) } }
+        stdout: SplitParser { onRead: line => { if (!root._pinched && Date.now() - root._pinchedAt > 300) root._swipe(String(line).trim()) } }
         // The screen left (undocked, suspended) or lisgd failed: look for it again, not in a hurry.
         onExited: if (root.command.length > 0 && !start.running) again.restart()
     }
@@ -99,7 +105,7 @@ Singleton {
     readonly property var pinchCommand: {
         const o = root.options
         if (!root.available || !(o?.enable ?? true) || !Config.ready) return []
-        if (![o?.pinch3, o?.pinch4, o?.pinch5, o?.spread].some(action => Object.keys(root.actions).includes(String(action)))) return []
+        if (!["pinch3", "pinch4", "pinch5", "spread"].concat(root.topKeys).some(key => root._acts(key))) return []
         return [Quickshell.shellPath("scripts/touch/inir-pinch"), root.device, o?.distance ?? "medium"]
     }
     onPinchCommandChanged: { pincher.running = false; startPinch.restart() }
@@ -114,6 +120,7 @@ Singleton {
     }
     function _pinch(line: string): void {
         const [way, count] = line.split(" ")
+        if (way === "top") { root._topPart = Math.max(0, Math.min(2, Math.floor(Number(count) * 3 / 100))); return }
         if (way === "end") { root._pinched = false; root._pinchedAt = Date.now(); return }
         root._pinched = true
         root.run(String((way === "out" ? root.options?.spread : root.options?.[`pinch${Math.min(5, Number(count))}`]) ?? "none"))

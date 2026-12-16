@@ -441,7 +441,9 @@ var pages = [
                 swipe("spread", "Spread three or more", "none")
             ] },
             { title: "One finger from an edge", rows: [
-                swipe("edgeTop", "Down from the top", "dashboard"),
+                swipe("edgeTopLeft", "Down from the top left", "none"),
+                swipe("edgeTop", "Down from the top middle", "dashboard"),
+                swipe("edgeTopRight", "Down from the top right", "controls"),
                 swipe("edgeBottom", "Up from the bottom", "overview"),
                 swipe("edgeLeft", "In from the left", "none"),
                 swipe("edgeRight", "In from the right", "controls")

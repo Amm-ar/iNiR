@@ -385,7 +385,9 @@ JsonAdapter {
             property string swipeRight: "windowPrevious"
             property string swipeUp: "workspaceNext"
             property string swipeDown: "workspacePrevious"
-            property string edgeTop: "dashboard"
+            property string edgeTopLeft: "none"
+            property string edgeTop: "dashboard" // its middle
+            property string edgeTopRight: "controls"
             property string edgeBottom: "overview"
             property string edgeLeft: "none"
             property string edgeRight: "controls"

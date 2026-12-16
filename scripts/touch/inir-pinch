@@ -4,6 +4,7 @@
 inir-pinch DEVICE [short|medium|long]
 
 Prints "in N" or "out N" as soon as N fingers have come together or spread far enough, then "end" once all are lifted.
+Also "top X" when a finger lands near the top edge, X per cent along it: lisgd reads the swipe, not where it began.
 Only reads the device: apps and the compositor still get every touch.
 """
 import fcntl
@@ -21,14 +22,15 @@ CLOSER = {"short": 0.8, "medium": 0.68, "long": 0.52}  # how much of the first s
 
 
 def scale(device, axis):
-    """Units per millimetre; a panel that does not say is taken as 300 mm wide."""
+    """Lowest value, range and units per millimetre; a panel that does not say is taken as 300 mm wide."""
     data = bytearray(24)
     try:
         fcntl.ioctl(device, 0x80184540 + axis, data)
     except OSError:
-        return 11
+        return 0, 3300, 11
     _, low, high, _, _, resolution = struct.unpack("6i", data)
-    return resolution or max(1, (high - low) / 300)
+    span = max(1, high - low)
+    return low, span, resolution or max(1, span / 300)
 
 
 class Pinch:
@@ -83,9 +85,9 @@ def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     device = os.open(sys.argv[1], os.O_RDONLY)
-    wide, high = scale(device, X), scale(device, Y)
+    (left, across, wide), (top, down, high) = scale(device, X), scale(device, Y)
     pinch = Pinch(CLOSER.get(sys.argv[2] if len(sys.argv) == 3 else "medium", CLOSER["medium"]), lambda text: print(text, flush=True))
-    fingers, slot, skip = {}, 0, False
+    fingers, slot, skip, touched = {}, 0, False, False
     poll = select.poll()
     poll.register(device, select.POLLIN)
     poll.register(sys.stdout.fileno(), select.POLLERR)  # the shell is gone
@@ -104,7 +106,11 @@ def main():
                 if skip:
                     skip = False
                     pinch.over = True
-                pinch.frame([(x / wide, y / high) for x, y in fingers.values() if x is not None and y is not None])
+                points = [(x, y) for x, y in fingers.values() if x is not None and y is not None]
+                if points and not touched and (points[0][1] - top) / down < 0.1:
+                    print("top", round(100 * (points[0][0] - left) / across), flush=True)
+                touched = bool(points)
+                pinch.frame([(x / wide, y / high) for x, y in points])
             elif kind != EV_ABS or skip:
                 continue
             elif code == SLOT:
