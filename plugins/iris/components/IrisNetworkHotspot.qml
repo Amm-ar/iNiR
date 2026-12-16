@@ -45,6 +45,7 @@ ColumnLayout {
             : Hotspot.overWifi ? Translation.tr("Your internet comes over %1. The hotspot needs the Wi-Fi card for itself, so there would be nothing to share.").arg(Hotspot.wifi)
             : Translation.tr("Turning it on disconnects this computer from %1.").arg(Hotspot.wifi))
     }
+    IrisHotspotDevices { visible: Hotspot.on; rowRadius: root.rowRadius }
     IrisText {
         visible: !root.editing
         Layout.fillWidth: true

@@ -122,6 +122,7 @@ QuickToggleModel {
                 ])
             }
             root.refreshStatus()
+            Hotspot.refresh()
         }
     }
 
@@ -148,6 +149,7 @@ QuickToggleModel {
                 ])
             }
             root.refreshStatus()
+            Hotspot.refresh()
         }
     }
 

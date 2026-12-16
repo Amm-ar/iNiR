@@ -2819,6 +2819,60 @@
      "args": [],
      "description": "Print whether it is on, its name and how many devices joined",
      "values": []
+    },
+    {
+     "name": "devices",
+     "args": [],
+     "description": "List the devices: address, name, use and state",
+     "values": []
+    },
+    {
+     "name": "pause",
+     "args": [],
+     "description": "Pause the internet for everyone, who stay joined; again to resume",
+     "values": []
+    },
+    {
+     "name": "hold",
+     "args": [
+      "device"
+     ],
+     "description": "Take the internet from one device, by name or address; it stays joined",
+     "values": []
+    },
+    {
+     "name": "disconnect",
+     "args": [
+      "device"
+     ],
+     "description": "Disconnect a device and keep it out",
+     "values": []
+    },
+    {
+     "name": "allow",
+     "args": [
+      "device"
+     ],
+     "description": "Let a held, waiting or kept out device back",
+     "values": []
+    },
+    {
+     "name": "limit",
+     "args": [
+      "device",
+      "mb",
+      "minutes"
+     ],
+     "description": "Limit a device to an amount of MB and minutes, 0 for none",
+     "values": []
+    },
+    {
+     "name": "again",
+     "args": [
+      "device"
+     ],
+     "description": "Count a device's data and time from zero again",
+     "values": []
     }
    ]
   },

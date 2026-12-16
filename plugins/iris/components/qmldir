@@ -40,6 +40,8 @@ IrisNetworkProfile 1.0 IrisNetworkProfile.qml
 IrisNetworkCable 1.0 IrisNetworkCable.qml
 IrisNetworkMobile 1.0 IrisNetworkMobile.qml
 IrisNetworkHotspot 1.0 IrisNetworkHotspot.qml
+IrisHotspotDevices 1.0 IrisHotspotDevices.qml
+IrisHotspotDevice 1.0 IrisHotspotDevice.qml
 IrisNetworkField 1.0 IrisNetworkField.qml
 IrisNetworkRow 1.0 IrisNetworkRow.qml
 IrisBluetoothList 1.0 IrisBluetoothList.qml

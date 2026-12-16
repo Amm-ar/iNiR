@@ -24,4 +24,14 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/inir-modem-restart</annotate>
   </action>
+  <action id="org.inir.network.hotspot-guard">
+    <description>Manage the devices on this computer's hotspot</description>
+    <message>Authentication is required to manage the devices on the hotspot</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/inir-hotspot-guard</annotate>
+  </action>
 </policyconfig>

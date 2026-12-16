@@ -86,6 +86,8 @@ Item {
                     : Translation.tr("Turning it on disconnects this computer from %1.").arg(Hotspot.wifi))
             }
 
+            MobileHotspotDevices { width: parent.width; visible: Hotspot.on }
+
             Rectangle {
                 width: parent.width
                 height: details.height + 32

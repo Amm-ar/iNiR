@@ -180,10 +180,9 @@ function setup_power_helpers(){
     bat=true
     [[ -f "$dir/charge_control_end_threshold" || -f "$dir/charge_stop_threshold" ]] && thresholds=true
   done
-  [[ "$bat" == true ]] || return 0
-  compgen -G "/sys/class/drm/card[0-9]*/gt_max_freq_mhz" >/dev/null \
+  [[ "$bat" == true ]] && { compgen -G "/sys/class/drm/card[0-9]*/gt_max_freq_mhz" >/dev/null \
     || compgen -G "/sys/class/drm/card[0-9]*/device/tile[0-9]*/gt[0-9]*/freq0/max_freq" >/dev/null \
-    || [[ -f /sys/devices/system/cpu/intel_pstate/no_turbo || -f /sys/devices/system/cpu/cpufreq/boost ]] \
+    || [[ -f /sys/devices/system/cpu/intel_pstate/no_turbo || -f /sys/devices/system/cpu/cpufreq/boost ]]; } \
     && limits=true
 
   local -a pairs=()
@@ -192,6 +191,8 @@ function setup_power_helpers(){
   compgen -G "/sys/class/wwan/wwan*" >/dev/null \
     && pairs+=("scripts/network/inir-sim-slot:sdata/system/network/org.inir.network.policy"
       "scripts/network/inir-modem-restart:sdata/system/network/org.inir.network.policy")
+  compgen -G "/sys/class/ieee80211/*" >/dev/null \
+    && pairs+=("scripts/network/inir-hotspot-guard:sdata/system/network/org.inir.network.policy")
   local pair helper policy current=true
   for pair in "${pairs[@]}"; do
     helper="${pair%%:*}" policy="${pair#*:}"
@@ -201,7 +202,7 @@ function setup_power_helpers(){
   [[ "${#pairs[@]}" -gt 0 && "$current" == false ]] || return 0
 
   if [[ "${assume_yes:-false}" != true ]] \
-      && ! { [[ "${ask:-true}" == true ]] && tui_confirm "Let iNiR set the charge limit, GPU clock, CPU turbo, fan and SIM slot without a password?" "yes"; }; then
+      && ! { [[ "${ask:-true}" == true ]] && tui_confirm "Let iNiR set the charge limit, GPU clock, CPU turbo, fan, SIM slot and hotspot devices without a password?" "yes"; }; then
     log_info "These will ask for a password, or stay as they are; run ./setup install again to change that"
     return 0
   fi
@@ -210,7 +211,7 @@ function setup_power_helpers(){
     pkg_sudo install -D -m 0755 "${REPO_ROOT}/$helper" "/usr/local/libexec/${helper##*/}" || return 1
     pkg_sudo install -D -m 0644 "${REPO_ROOT}/$policy" "/usr/share/polkit-1/actions/${policy##*/}" || return 1
   done
-  log_success "Battery and power settings can change without a password"
+  log_success "Battery, power, SIM and hotspot settings can change without a password"
 }
 
 #####################################################################################

@@ -624,6 +624,10 @@ uninstall_show_manual_steps() {
             echo -e "  ${STY_CYAN}# Remove the SIM slot and modem helpers${STY_RST}"
             echo -e "  sudo rm -f /usr/local/libexec/inir-sim-slot /usr/local/libexec/inir-modem-restart /usr/share/polkit-1/actions/org.inir.network.policy"
         fi
+        if [[ -f /usr/local/libexec/inir-hotspot-guard ]]; then
+            echo -e "  ${STY_CYAN}# Remove the hotspot device helper, its rules and what it counted${STY_RST}"
+            echo -e "  sudo nft delete table netdev inir_hotspot; sudo rm -rf /usr/local/libexec/inir-hotspot-guard /var/lib/inir-hotspot /usr/share/polkit-1/actions/org.inir.network.policy"
+        fi
         echo ""
     fi
 }

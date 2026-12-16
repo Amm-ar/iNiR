@@ -1,0 +1,321 @@
+#!/usr/bin/python3 -I
+"""Watch over the devices on this computer's hotspot: what each uses, its limits, holding it and keeping it out.
+
+services/Hotspot.qml runs it while the hotspot is on. Setup installs a root-owned copy that polkit lets an active
+session run without a password (org.inir.network.hotspot-guard). It takes no arguments: one JSON order per line on
+stdin, one JSON line with every device on stdout. It only touches its own nftables table, and only for the Wi-Fi
+card that carries the hotspot. Holds and data limits are kernel rules, so they stay while the shell restarts.
+"""
+import datetime
+import fcntl
+import ipaddress
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import time
+
+HOME = "/var/lib/inir-hotspot"
+STORE = HOME + "/devices.json"
+LOCK = "/run/inir-hotspot.lock"
+TABLE = "inir_hotspot"
+MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}\Z")
+ENV = {"LC_ALL": "C", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
+TICK = 3
+KEEP = 14 * 86400   # a device without rules is forgotten after this long
+MOST = 1 << 50
+
+
+def run(*command, text=None):
+    try:
+        done = subprocess.run(command, input=text, capture_output=True, text=True, errors="replace", env=ENV, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, "", str(error)
+    return done.returncode, done.stdout, done.stderr.strip()
+
+
+def hotspot():
+    """The Wi-Fi card carrying the hotspot, and its network."""
+    for line in run("nmcli", "-t", "-f", "TYPE,DEVICE,CONNECTION", "device")[1].splitlines():
+        kind, _, rest = line.partition(":")
+        name, _, profile = rest.partition(":")
+        if kind == "wifi" and profile == "Hotspot" and re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", name):
+            found = re.search(r"inet (\S+)", run("ip", "-4", "-o", "addr", "show", "dev", name)[1])
+            if found:
+                return name, str(ipaddress.ip_interface(found[1]).network)
+    return "", ""
+
+
+def number(value):
+    return int(min(MOST, max(0, value))) if type(value) in (int, float) else 0
+
+
+def clean(text, length=40):
+    return "".join(c for c in str(text) if c.isprintable()).strip()[:length]
+
+
+def fresh():
+    return {"name": "", "host": "", "hold": False, "blocked": False, "allowed": True, "limitBytes": 0, "limitSeconds": 0,
+            "daily": False, "up": 0, "down": 0, "seconds": 0, "day": "", "seen": 0}
+
+
+class Guard:
+    def __init__(self, device, lan):
+        self.device, self.lan = device, lan
+        self.paused = self.ask = False
+        self.known = {}
+        self.joined = {}     # MAC: signal
+        self.addresses = {}
+        self.last = {}       # what the counters said last time
+        self.round = 0       # goes up when usage starts over, so the quotas do too
+        self.rules = None
+        self.then = time.monotonic()
+        self.saved = 0
+        self.load()
+
+    # ─── Kept between runs ───
+    def load(self):
+        try:
+            with open(STORE, encoding="utf-8") as file:
+                kept = json.load(file)
+            self.paused, self.ask = kept.get("paused") is True, kept.get("ask") is True
+            for mac, entry in kept["devices"].items():
+                if not MAC.match(mac):
+                    continue
+                d = self.known[mac] = fresh()
+                for key, start in d.items():
+                    value = entry.get(key, start)
+                    d[key] = number(value) if type(start) is int else clean(value) if type(start) is str else value is True
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+        old = time.time() - KEEP
+        self.known = {m: d for m, d in self.known.items() if d["seen"] > old or self.ruled(d)}
+
+    def save(self):
+        os.makedirs(HOME, mode=0o700, exist_ok=True)
+        with open(STORE + ".new", "w", encoding="utf-8") as file:
+            json.dump({"paused": self.paused, "ask": self.ask, "devices": self.known}, file)
+        os.replace(STORE + ".new", STORE)
+        self.saved = time.monotonic()
+
+    # ─── The rules ───
+    @staticmethod
+    def ruled(d):
+        return d["hold"] or d["blocked"] or d["limitBytes"] > 0 or d["limitSeconds"] > 0 or bool(d["name"])
+
+    @staticmethod
+    def over(d):
+        if 0 < d["limitBytes"] <= d["up"] + d["down"]:
+            return "data"
+        return "time" if 0 < d["limitSeconds"] <= d["seconds"] else ""
+
+    def online(self, d):
+        return not (self.paused or d["hold"] or d["blocked"] or self.over(d) or (self.ask and not d["allowed"]))
+
+    def enforce(self):
+        blocked = sorted(m for m, d in self.known.items() if d["blocked"])
+        held = sorted(m for m, d in self.known.items() if d["hold"] or self.over(d))
+        allowed = sorted(m for m, d in self.known.items() if d["allowed"]) if self.ask else []
+        limits = sorted((m, d["limitBytes"]) for m, d in self.known.items() if d["limitBytes"] and m not in held)
+        rules = (blocked, held, allowed, limits, self.paused, self.ask, self.round)
+        if rules == self.rules:
+            return
+
+        def macs(name, items):
+            inside = f" elements = {{ {', '.join(items)} }};" if items else ""
+            return f"  set {name} {{ type ether_addr;{inside} }}"
+        lines = [f"table netdev {TABLE}", f"delete table netdev {TABLE}", f"table netdev {TABLE} {{",
+                 macs("blocked", blocked), macs("held", held), macs("allowed", allowed)]
+        for way in ("up", "down"):
+            lines.append(f"  set {way} {{ type ether_addr; size 1024; flags dynamic; counter; }}")
+        for mac, limit in limits:
+            used = self.known[mac]["up"] + self.known[mac]["down"]
+            lines.append(f"  quota q{mac.replace(':', '')} {{ over {limit} bytes used {used} bytes }}")
+        inside = ", ".join(f'{m} : "q{m.replace(":", "")}"' for m, _ in limits)
+        lines.append("  map limits { type ether_addr : quota;" + (f" elements = {{ {inside} }};" if inside else "") + " }")
+        # Only traffic that leaves the hotspot's own network counts or stops: a held device stays joined.
+        for way, hook, mine, theirs in (("up", "ingress", "saddr", "daddr"), ("down", "egress", "daddr", "saddr")):
+            lines += [f"  chain {way}_way {{", f'    type filter hook {hook} device "{self.device}" priority 0; policy accept;',
+                      f"    ether {mine} @blocked drop",
+                      f"    ip {mine} != {self.lan} accept",
+                      f"    ip {theirs} {{ {self.lan}, 224.0.0.0/4, 255.255.255.255 }} accept",
+                      "    meta protocol != ip accept",
+                      f"    ether {mine} @held drop"]
+            if self.paused:
+                lines.append("    drop")
+            if self.ask:
+                lines.append(f"    ether {mine} != @allowed drop")
+            lines += [f"    quota name ether {mine} map @limits drop", f"    add @{way} {{ ether {mine} }}", "  }"]
+        lines.append("}")
+        code, _, error = run("nft", "-f", "-", text="\n".join(lines) + "\n")
+        if code:
+            sys.exit("The device rules were refused: " + (error.splitlines() or ["unknown"])[0])
+        self.rules, self.last = rules, {}
+
+    def count(self):
+        code, out, _ = run("nft", "-j", "list", "table", "netdev", TABLE)
+        if code:   # someone flushed the firewall
+            self.rules = None
+            return
+        spent = []
+        for item in json.loads(out)["nftables"]:
+            quota = item.get("quota", {})
+            if quota.get("used", 0) >= quota.get("bytes", MOST):
+                spent.append(quota["name"])
+            way = item.get("set", {}).get("name")
+            if way not in ("up", "down"):
+                continue
+            for element in item["set"].get("elem", []):
+                element = element.get("elem", {}) if isinstance(element, dict) else {}
+                mac, now = element.get("val"), element.get("counter", {}).get("bytes", 0)
+                if mac in self.known:
+                    self.known[mac][way] += max(0, now - self.last.get((way, mac), 0))
+                    self.last[way, mac] = now
+        for mac, d in self.known.items():   # the packet that went over was dropped, so the count stops just short
+            if "q" + mac.replace(":", "") in spent:
+                d["down"] += max(0, d["limitBytes"] - d["up"] - d["down"])
+
+    # ─── Every few seconds ───
+    def look(self):
+        """Who is joined. False once the card no longer carries a hotspot."""
+        if "type AP" not in run("iw", "dev", self.device, "info")[1]:
+            return False
+        self.joined, mac = {}, ""
+        for line in run("iw", "dev", self.device, "station", "dump")[1].splitlines():
+            if line.startswith("Station "):
+                mac = line.split()[1].lower()
+                if MAC.match(mac):
+                    self.joined[mac] = 0
+            elif mac in self.joined and line.strip().startswith("signal:"):
+                found = re.search(r"-\d+", line)
+                self.joined[mac] = int(found[0]) if found else 0
+        names = {}
+        try:
+            with open(f"/var/lib/NetworkManager/dnsmasq-{self.device}.leases", encoding="utf-8", errors="replace") as file:
+                for line in file:
+                    part = line.split()
+                    if len(part) >= 4 and MAC.match(part[1].lower()):
+                        self.addresses[part[1].lower()] = part[2]
+                        names[part[1].lower()] = "" if part[3] == "*" else clean(part[3])
+        except OSError:
+            pass
+        for mac in self.joined:
+            if mac not in self.known:
+                self.known[mac] = {**fresh(), "allowed": not self.ask}
+            self.known[mac]["seen"] = int(time.time())
+            self.known[mac]["host"] = names.get(mac) or self.known[mac]["host"]
+        return True
+
+    def tick(self):
+        if not self.look():
+            return False
+        now = time.monotonic()
+        passed, self.then = min(now - self.then, TICK * 3), now
+        self.count()
+        today = datetime.date.today().isoformat()
+        for mac, d in self.known.items():
+            if d["daily"] and d["day"] != today:
+                self.restart(d)
+            if mac in self.joined and self.online(d):
+                d["seconds"] = round(d["seconds"] + passed, 1)
+        self.enforce()
+        for mac in self.joined:
+            if self.known[mac]["blocked"]:
+                run("iw", "dev", self.device, "station", "del", mac)
+        if now - self.saved > 30:
+            self.save()
+        self.tell()
+        return True
+
+    def restart(self, d):
+        d["up"] = d["down"] = d["seconds"] = 0
+        d["day"] = datetime.date.today().isoformat()
+        self.round += 1
+
+    def tell(self):
+        shown = [{"mac": mac, **{k: v for k, v in d.items() if k not in ("seen", "day")}, "seconds": int(d["seconds"]),
+                  "joined": mac in self.joined and not d["blocked"], "signal": self.joined.get(mac, 0),
+                  "ip": self.addresses.get(mac, ""), "over": self.over(d), "waiting": self.ask and not d["allowed"]}
+                 for mac, d in self.known.items() if mac in self.joined or self.ruled(d)]
+        print(json.dumps({"paused": self.paused, "ask": self.ask, "devices": shown}), flush=True)
+
+    # ─── Orders ───
+    def obey(self, line):
+        try:
+            order = json.loads(line)
+            verb, on, mac = order.get("do"), order.get("on") is True, str(order.get("mac", "")).lower()
+        except (ValueError, AttributeError):
+            return
+        self.count()   # so what was used up to now stays on the old terms
+        if verb == "pause":
+            self.paused = on
+        elif verb == "ask":
+            self.ask = on
+            if on:   # whoever is here or has rules already counts as known
+                for m, d in self.known.items():
+                    d["allowed"] = True
+        elif mac in self.known:
+            d = self.known[mac]
+            if verb == "hold":
+                d["hold"] = on
+            elif verb == "block":
+                d["blocked"] = on
+                d["allowed"] = d["allowed"] or not on
+            elif verb == "allow":
+                d["allowed"] = True
+                d["hold"] = d["blocked"] = False
+            elif verb == "limit":
+                d["limitBytes"], d["limitSeconds"] = number(order.get("bytes")), number(order.get("seconds"))
+                d["daily"] = order.get("daily") is True
+                d["day"] = datetime.date.today().isoformat()
+                self.round += 1
+            elif verb == "reset":
+                self.restart(d)
+            elif verb == "rename":
+                d["name"] = clean(order.get("name", ""))
+        self.enforce()
+        self.save()
+
+
+def main():
+    if len(sys.argv) > 1 or os.geteuid() != 0:
+        sys.exit(__doc__)
+    os.umask(0o077)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    lock = open(LOCK, "w")
+    for left in range(20, -1, -1):   # the one before it may still be leaving
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if not left:
+                sys.exit("The hotspot is watched already")
+            time.sleep(0.25)
+    device, lan = hotspot()
+    if not device:
+        run("nft", "delete", "table", "netdev", TABLE)
+        sys.exit("The hotspot is off")
+    guard = Guard(device, lan)
+    waiting = b""
+    try:
+        while guard.tick():
+            if select.select([0], [], [], TICK)[0]:
+                some = os.read(0, 65536)
+                if not some:   # the shell left: the rules stay until it is back
+                    return
+                *lines, waiting = (waiting + some).split(b"\n")
+                waiting = waiting[-4096:]
+                for line in lines:
+                    guard.obey(line)
+        guard.paused = False
+        run("nft", "delete", "table", "netdev", TABLE)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+    finally:
+        guard.save()
+
+
+main()

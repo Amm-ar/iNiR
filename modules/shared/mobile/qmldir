@@ -6,3 +6,4 @@ MobileDataPage 1.0 MobileDataPage.qml
 MobileHotspotPage 1.0 MobileHotspotPage.qml
 MobileButton 1.0 MobileButton.qml
 MobileLine 1.0 MobileLine.qml
+MobileHotspotDevices 1.0 MobileHotspotDevices.qml

@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 NAME = "Hotspot"
+GUARD = "/usr/local/libexec/inir-hotspot-guard"
 ENV = {**os.environ, "LC_ALL": "C", "PATH": os.environ.get("PATH", "") + ":/usr/sbin:/sbin"}
 
 
@@ -59,7 +60,8 @@ def status():
         if way and way == ports:
             source = profile
     print(json.dumps({"available": bool(device), "on": on, "clients": clients(device) if on else 0, "source": source,
-                      "wifi": connection if device and not on else "", "overWifi": bool(way) and way == device}))
+                      "wifi": connection if device and not on else "", "overWifi": bool(way) and way == device,
+                      "guard": os.access(GUARD, os.X_OK)}))
 
 
 def channel(device):
