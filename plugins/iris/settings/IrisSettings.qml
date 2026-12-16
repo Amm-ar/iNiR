@@ -63,7 +63,7 @@ Item {
     readonly property real rowsMost: Math.round(880 * root.d)
     // A section about hardware this machine lacks is not offered (Battery on a desktop); `inir battery simulate` brings it back.
     // Home leads every layout: the rows it was given and a few shortcuts (Customize › On Home picks them).
-    readonly property var sections: IrisOptions.sections.filter(section => section.id !== "battery" || Battery.available)
+    readonly property var sections: IrisOptions.sections.filter(section => (section.id !== "battery" || Battery.available) && (section.id !== "touch" || TouchGestures.available))
     // Sources and the Community Hub sit in a footer under the list, always in view.
     readonly property int footerCluster: 4
     readonly property var specifications: IrisOptions.settings

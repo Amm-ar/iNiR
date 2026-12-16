@@ -101,6 +101,17 @@ QtObject {
         root.edge("screenList", "Screens", "pieces", { part: "Where", choicesFrom: "screens", description: "None chosen shows it on every screen.", showIf: () => Boolean(Config.options?.background?.edgeWidgets?.organic?.enable) && Quickshell.screens.length > 1 })
     ]
 
+    // ── What a touchscreen's swipes and pinches do (services/TouchGestures.qml) ──
+    // Words only: a glyph on each would make every row a wall of cards.
+    readonly property var touchActions: [{label:"Nothing",value:"none"},{label:"Next app",value:"windowNext"},{label:"Previous app",value:"windowPrevious"},
+        {label:"Next workspace",value:"workspaceNext"},{label:"Previous workspace",value:"workspacePrevious"},{label:"Overview",value:"overview"},
+        {label:"All windows",value:"allWindows"},{label:"Spotlight",value:"launcher"},{label:"Island",value:"dashboard"},
+        {label:"Control Center",value:"controls"},{label:"On-screen keyboard",value:"keyboard"}]
+    function touchRow(group: string, key: string, label: string, fallback: string, extra: var): var {
+        return Object.assign({ section: "touch", group: group, label: label, path: "touch.gestures." + key, visibleWhen: "touch.gestures.enable", kind: "choice",
+            fallback: fallback, choices: root.touchActions, showIf: () => TouchGestures.available, keywords: ["touchscreen", "gesture", "swipe", "pinch", "finger"] }, extra ?? {})
+    }
+
     // An icon row is keyed by its piece inside one shared list, not by its own path.
     function currentValue(spec: var): var {
         if (spec.widget) return DesktopWidgetOptions.read(spec)
@@ -2238,7 +2249,25 @@ QtObject {
         { tune: true, section: "keyboard", group: "Tablet", comp: "input", key: "tablet.output", label: "Tablet draws on", description: "The screen your tablet's pen maps to.", kind: "choice", fallback: "", choicesFrom: "compositor", showIf: () => CompositorConfig.has("input", "tablet.output") },
         { tune: true, section: "keyboard", group: "Tablet", comp: "input", key: "tablet.follows-focus", label: "Tablet follows the screen in use", description: "The pen maps to the screen you are working on.", kind: "switch", fallback: false, showIf: () => CompositorConfig.has("input", "tablet.follows-focus") },
         { tune: true, section: "keyboard", group: "Tablet", comp: "input", key: "tablet.left-handed", label: "Turn the tablet around", description: "For the left hand.", kind: "switch", fallback: false, showIf: () => CompositorConfig.has("input", "tablet.left-handed") },
-        { tune: true, section: "keyboard", group: "Touch screen", comp: "input", key: "touch.output", label: "Touch belongs to", kind: "choice", fallback: "", choicesFrom: "compositor", showIf: () => CompositorConfig.has("input", "touch.output") },
+        { section: "touch", group: "Gestures", label: "Swipes and pinches", description: "What your fingers do on the screen, over any app.", path: "touch.gestures.enable", kind: "switch", fallback: true, showIf: () => TouchGestures.available, keywords: ["touchscreen", "gesture", "finger", "gestos"] },
+        { section: "touch", group: "Gestures", label: "How far to move", description: "Before a swipe or a pinch counts.", path: "touch.gestures.distance", visibleWhen: "touch.gestures.enable", kind: "choice", fallback: "medium", choices: [{label:"Short",value:"short"},{label:"Medium",value:"medium"},{label:"Long",value:"long"}], showIf: () => TouchGestures.available, keywords: ["distance", "sensitivity"] },
+        root.touchRow("From an edge", "edgeTopLeft", "Down from the top left", "none", { description: "One finger, starting at the very edge." }),
+        root.touchRow("From an edge", "edgeTop", "Down from the top middle", "dashboard"),
+        root.touchRow("From an edge", "edgeTopRight", "Down from the top right", "controls"),
+        root.touchRow("From an edge", "edgeBottom", "Up from the bottom", "overview"),
+        root.touchRow("From an edge", "edgeLeft", "In from the left", "none"),
+        root.touchRow("From an edge", "edgeRight", "In from the right", "controls"),
+        { section: "touch", group: "Several fingers", label: "Fingers", description: "Two also scroll and zoom in apps.", path: "touch.gestures.fingers", visibleWhen: "touch.gestures.enable", kind: "choice", fallback: 3, choices: [{label:"Two",value:2},{label:"Three",value:3},{label:"Four",value:4}], showIf: () => TouchGestures.available },
+        root.touchRow("Several fingers", "swipeLeft", "Swipe left", "windowNext"),
+        root.touchRow("Several fingers", "swipeRight", "Swipe right", "windowPrevious"),
+        root.touchRow("Several fingers", "swipeUp", "Swipe up", "workspaceNext"),
+        root.touchRow("Several fingers", "swipeDown", "Swipe down", "workspacePrevious"),
+        root.touchRow("Pinches", "pinch3", "Three fingers together", "overview"),
+        root.touchRow("Pinches", "pinch4", "Four fingers together", "allWindows"),
+        root.touchRow("Pinches", "pinch5", "Five fingers together", "allWindows"),
+        root.touchRow("Pinches", "spread", "Spread three or more", "none"),
+        { section: "touch", group: "Notifications", label: "Swipe notifications away", description: "Sideways, with a finger or a held pointer.", path: "touch.swipeNotifications", kind: "switch", fallback: true, showIf: () => TouchGestures.available, keywords: ["dismiss", "clear", "swipe"] },
+        { section: "touch", group: "Touch screen", comp: "input", key: "touch.output", label: "Touch belongs to", kind: "choice", fallback: "", choicesFrom: "compositor", showIf: () => TouchGestures.available && CompositorConfig.has("input", "touch.output") },
         { tune: true, section: "display", group: "Screen", comp: "power", key: "lid-screen-off", label: "Closing the lid turns the laptop's screen off", description: "Its windows move to the other screen.", kind: "switch", fallback: false, showIf: () => CompositorConfig.has("power", "lid-screen-off") },
         { tune: true, section: "display", group: "Screen", comp: "apps", key: "gpu-sync", label: "Wait for the graphics card", description: "For NVIDIA: prevents flicker and stale frames.", kind: "switch", fallback: true, showIf: () => CompositorConfig.has("apps", "gpu-sync") },
 
@@ -2285,6 +2314,7 @@ QtObject {
         { id: "gaming", cluster: 3, title: "Gaming & Fullscreen", subtitle: "What iRiS steps back from while you play", icon: "sports_esports", get tint() { return root.areaTint(this) }, tip: "Game mode turns on by itself for fullscreen games." },
         { id: "lock", cluster: 3, title: "Lock Screen", subtitle: "What it shows, when it locks and how it reads", icon: "lock", get tint() { return root.areaTint(this) }, tip: "Rehearse it: the real surface, editable, with nothing to unlock." },
         { id: "login", cluster: 3, title: "Login Screen", subtitle: "Where you sign in after starting the computer", icon: "login", get tint() { return root.areaTint(this) }, tip: "A change shows the next time you sign in." },
+        { id: "touch", cluster: 3, title: "Touch", subtitle: "What swipes and pinches on the screen do", icon: "touch_app", get tint() { return root.areaTint(this) }, tip: "Repeat a swipe to close what it opened." },
         { id: "sources", cluster: 4, title: "Sources", subtitle: "Where the Island gets what it shows", icon: "cloud_sync", get tint() { return root.areaTint(this) }, tip: "A setting belongs here when an iRiS surface puts its data on screen." },
         { id: "system", cluster: 4, title: "Community Hub", subtitle: "Widgets, themes and web apps from other people", icon: "storefront", get tint() { return root.areaTint(this) }, tip: "What people who use iNiR share, reviewed before it is published." }
     ]
@@ -2296,7 +2326,7 @@ QtObject {
         { id: "look", cluster: 0, title: "Appearance", icon: "style", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["appearance", "wallpaper", "motion"] },
         { id: "notifications", cluster: 3, title: "Notifications & Sound", icon: "notifications", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["notifications", "sound"] },
         // One place for what the compositor in use does (his 11-10), under its own name: screens, windows, input.
-        { id: "compositor", cluster: 1, get title() { return CompositorConfig.compositorName || "Compositor" }, icon: "select_window", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["display", "windows", "keyboard"] },
+        { id: "compositor", cluster: 1, get title() { return CompositorConfig.compositorName || "Compositor" }, icon: "select_window", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["display", "windows", "keyboard", "touch"] },
         { id: "islandDock", cluster: 1, title: "Island & Dock", icon: "pill", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["bar", "dock", "bubbles"] },
         { id: "desk", cluster: 1, title: "Desktop & Panels", icon: "widgets", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["desktop", "widgets", "sidebars", "controlCenter"] },
         { id: "devices", cluster: 3, title: "Battery & Gaming", icon: "battery_full", get tint() { return root.sectionById(this.sections[0]).tint }, sections: ["battery", "gaming"] },
@@ -2384,7 +2414,7 @@ QtObject {
         "Warnings": "battery_alert", "Weather": "partly_cloudy_day", "When idle": "hourglass_empty", "Widgets": "widgets",
         "Windows": "select_window", "Workspaces": "view_column", "Apps": "apps", "At login": "rocket_launch", "Every day": "bolt", "Performance": "speed", "Web search": "travel_explore",
         "Read text": "document_scanner", "Texture": "texture", "Borders": "border_style", "Edges": "border_style", "Movement": "animation", "Closing": "close",
-        "Room for iRiS": "fit_screen", "Keyboard": "keyboard", "Mouse": "mouse", "Trackpad": "trackpad_input", "Tablet": "stylus_note", "Touch screen": "touch_app", "Pointer": "arrow_selector_tool", "Screen": "monitor",
+        "Room for iRiS": "fit_screen", "Keyboard": "keyboard", "Mouse": "mouse", "Trackpad": "trackpad_input", "Tablet": "stylus_note", "Touch screen": "touch_app", "Gestures": "gesture", "From an edge": "swipe_down", "Several fingers": "swipe", "Pinches": "pinch", "Pointer": "arrow_selector_tool", "Screen": "monitor",
         "Arranging": "drag_pan", "Power saving": "energy_savings_leaf", "World clock": "public", "Month Calendar": "calendar_month", "Upcoming Events": "event_upcoming", "Date badge": "today", "Day progress": "wb_twilight", "Timers": "timer", "System uptime": "history", "Media Controls": "album", "System Monitor": "monitoring", "Battery": "battery_full", "Controls": "toggle_on", "Screen time": "hourglass_top", "News": "newspaper", "Notes": "sticky_note_2", "Todo": "checklist", "User card": "account_circle", "Custom image": "image", "Image converter": "transform", "Decorative shape": "interests", "Japanese Typography": "translate", "Editorial": "article", "Mascot": "pets", "Hotspot": "wifi_tethering", "Network": "language", "Screens": "desktop_windows", "Design and modes": "dashboard_customize", "Output": "speaker", "Input": "mic", "Apps playing": "library_music", "Floating tools": "picture_in_picture", "Glass behind apps": "blur_medium"
     })
     // Colour by family (his pick 10-31, "Bands"): each sidebar cluster is a band of neighbouring identity hues, its areas
