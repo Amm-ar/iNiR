@@ -204,6 +204,7 @@ Item {
             }
             DragHandler {
                 id: swipeDrag
+                enabled: Config.options?.touch?.swipeNotifications ?? true
                 target: null
                 xAxis.enabled: true
                 yAxis.enabled: false
@@ -254,7 +255,7 @@ Item {
                 Timer {
                     id: dismissLater
                     interval: IrisStyle.duration(180)
-                    onTriggered: if (banner.notification) Notifications.timeoutNotification(banner.notification.notificationId)
+                    onTriggered: if (banner.notification) Notifications.discardNotification(banner.notification.notificationId)
                 }
                 TapHandler {
                     onTapped: Notifications.open(banner.notification.notificationId)

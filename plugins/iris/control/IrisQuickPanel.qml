@@ -432,6 +432,9 @@ ColumnLayout {
                                 (groupRow.group?.notifications ?? []).slice().forEach(n => Notifications.discardNotification(n.notificationId))
                             }
                             IrisSkin { id: noticeSkin; part: "noticeRow"; host: groupRow; z: 1 }
+                            opacity: rowSwipe.fade
+                            transform: Translate { x: rowSwipe.offset }
+                            IrisSwipe { id: rowSwipe; enabled: !root.editing && (Config.options?.touch?.swipeNotifications ?? true); onSwiped: groupRow.dismissAll() }
                             IrisHairline {
                                 visible: groupRow.index > 0 && !groupRow.skinned
                                 x: rowBody.x + icon.width + rowBody.spacing

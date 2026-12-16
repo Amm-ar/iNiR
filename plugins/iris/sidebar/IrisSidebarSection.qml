@@ -190,6 +190,7 @@ Loader {
         required property var notification
         property int hidden: 0
         signal unfold()
+        signal swiped()
         // A Design that draws the notice its own way (IrisDesign part `noticeCard`) reads these; the card keeps the taps.
         readonly property bool skinned: noticeSkin.active
         function dismiss(): void { Notifications.discardNotification(notice.notification.notificationId) }
@@ -199,6 +200,9 @@ Loader {
         radius: root.noticeRadius
         color: notice.skinned ? "transparent" : IrisStyle.surfaceHighest
         IrisSkin { id: noticeSkin; part: "noticeCard"; host: notice; z: 1 }
+        opacity: noticeSwipe.fade
+        transform: Translate { x: noticeSwipe.offset }
+        IrisSwipe { id: noticeSwipe; onSwiped: notice.swiped() }
 
         TapHandler {
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -311,6 +315,8 @@ Loader {
                 notification: modelData
                 hidden: stack.folded ? stack.count - 1 : 0
                 onUnfold: stack.toggle()
+                // Folded, the card stands for its whole app.
+                onSwiped: Notifications.discardNotifications((stack.folded ? stack.items : [modelData]).map(n => n.notificationId))
             }
         }
 
@@ -1135,6 +1141,16 @@ Loader {
                     Layout.fillWidth: true
                     visible: notifications.latest !== null
                     spacing: 8 * root.d
+                    opacity: latestSwipe.fade
+                    transform: Translate { x: latestSwipe.offset }
+                    IrisSwipe {
+                        id: latestSwipe
+                        onSwiped: {
+                            if (notifications.latest) Notifications.discardNotification(notifications.latest.notificationId)
+                            // The same row shows the next one.
+                            latestSwipe.offset = 0
+                        }
+                    }
                     IrisNotificationIcon {
                         size: Math.round(22 * root.d)
                         showImage: false
