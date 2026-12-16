@@ -35,8 +35,8 @@ ColumnLayout {
     readonly property real listRadius: IrisStyle.concentric(root.blockRadius, 6 * root.d, IrisStyle.radiusChip)
     readonly property color blockColor: IrisStyle.fillQuiet
     readonly property string picker: grid.picker
-    // The network pages hold too much to lie under the tiles: they take the panel, with a way back.
-    readonly property bool networkPage: root.picker === "network" && !root.editing
+    // Network and Bluetooth hold too much to lie under the tiles: they take the panel, with a way back.
+    readonly property bool wholePage: ["network", "bluetooth"].includes(root.picker) && !root.editing
     readonly property string hint: grid.hint
     property string shownHint: ""
     onHintChanged: {
@@ -269,14 +269,14 @@ ColumnLayout {
                 id: grid
                 Layout.fillWidth: true
                 Layout.topMargin: 2 * root.d
-                visible: !root.networkPage
+                visible: !root.wholePage
                 targetScreen: root.targetScreen
                 removeZone: library
                 plateRadius: root.blockRadius
             }
 
             RowLayout {
-                visible: root.networkPage
+                visible: root.wholePage
                 Layout.fillWidth: true
                 spacing: 6 * root.d
                 IrisIconButton {
@@ -286,11 +286,18 @@ ColumnLayout {
                 }
                 IrisText {
                     Layout.fillWidth: true
-                    text: Translation.tr("Network")
+                    text: root.picker === "bluetooth" ? Translation.tr("Bluetooth") : Translation.tr("Network")
                     role: IrisText.Title
                 }
                 IrisIconButton {
-                    visible: Network.wifiEnabled
+                    visible: root.picker === "bluetooth"
+                    materialIcon: "refresh"
+                    enabled: BluetoothPairing.enabled && !BluetoothPairing.searching && !BluetoothPairing.busy
+                    Accessible.name: Translation.tr("Look for devices")
+                    onClicked: BluetoothPairing.search()
+                }
+                IrisIconButton {
+                    visible: root.picker === "network" && Network.wifiEnabled
                     materialIcon: "refresh"
                     enabled: !Network.wifiScanning
                     Accessible.name: Translation.tr("Scan for networks")
@@ -324,7 +331,7 @@ ColumnLayout {
 
             Block {
                 Layout.fillWidth: true
-                visible: IrisControlOptions.modules.includes("notifications") && !root.networkPage
+                visible: IrisControlOptions.modules.includes("notifications") && !root.wholePage
                 implicitHeight: notificationColumn.implicitHeight + 20 * root.d
                 Behavior on implicitHeight { NumberAnimation { duration: IrisStyle.morphDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: IrisStyle.morphCurve } }
                 IrisControlMark {

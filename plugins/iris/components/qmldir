@@ -42,6 +42,8 @@ IrisNetworkHotspot 1.0 IrisNetworkHotspot.qml
 IrisNetworkField 1.0 IrisNetworkField.qml
 IrisNetworkRow 1.0 IrisNetworkRow.qml
 IrisBluetoothList 1.0 IrisBluetoothList.qml
+IrisBluetoothAsk 1.0 IrisBluetoothAsk.qml
+IrisBluetoothDevice 1.0 IrisBluetoothDevice.qml
 IrisGlassPane 1.0 IrisGlassPane.qml
 IrisLightWash 1.0 IrisLightWash.qml
 IrisTrayMenu 1.0 IrisTrayMenu.qml

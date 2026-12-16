@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Pairing and connecting Bluetooth devices, for services/BluetoothPairing.qml.
+
+Reads one JSON command a line and writes one JSON event a line. While it runs it answers BlueZ's pairing questions (it is
+the default agent); when it ends, the agent that was there before takes over again.
+
+{"do": "pair"|"connect"|"disconnect"|"forget"|"cancel", "device": path}     {"do": "answer", "yes": bool, "value": text}
+"""
+import json
+import sys
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+BLUEZ, DEVICE, AGENT = "org.bluez", "org.bluez.Device1", "/org/inir/bluetooth"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+AGENT_XML = """<node><interface name="org.bluez.Agent1">
+<method name="Release"/><method name="Cancel"/>
+<method name="RequestPinCode"><arg type="o" direction="in"/><arg type="s" direction="out"/></method>
+<method name="DisplayPinCode"><arg type="o" direction="in"/><arg type="s" direction="in"/></method>
+<method name="RequestPasskey"><arg type="o" direction="in"/><arg type="u" direction="out"/></method>
+<method name="DisplayPasskey"><arg type="o" direction="in"/><arg type="u" direction="in"/><arg type="q" direction="in"/></method>
+<method name="RequestConfirmation"><arg type="o" direction="in"/><arg type="u" direction="in"/></method>
+<method name="RequestAuthorization"><arg type="o" direction="in"/></method>
+<method name="AuthorizeService"><arg type="o" direction="in"/><arg type="s" direction="in"/></method>
+</interface></node>"""
+ASKS = {"RequestPinCode": "pin", "RequestPasskey": "passkey", "RequestConfirmation": "confirm",
+        "RequestAuthorization": "allow", "AuthorizeService": "service"}
+REASONS = (("AuthenticationCanceled", "canceled"), ("AuthenticationFailed", "refused"), ("AuthenticationRejected", "refused"),
+           ("AuthenticationTimeout", "silent"), ("ConnectionAttemptFailed", "silent"), ("page-timeout", "silent"),
+           ("NoReply", "silent"), ("Timeout", "silent"), ("DoesNotExist", "gone"), ("UnknownObject", "gone"),
+           ("profile-unavailable", "nothing"), ("NotAvailable", "nothing"), ("NotReady", "off"), ("InProgress", "busy"))
+
+
+def emit(**event):
+    print(json.dumps(event, ensure_ascii=False), flush=True)
+
+
+class Pairing:
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        self.question = None  # (kind, the call to answer)
+        info = Gio.DBusNodeInfo.new_for_xml(AGENT_XML).interfaces[0]
+        self.bus.register_object(AGENT, info, self.asked, None, None)
+        # BlueZ may start after this, or start again
+        Gio.bus_watch_name_on_connection(self.bus, BLUEZ, Gio.BusNameWatcherFlags.NONE, self.register, None)
+
+    def call(self, path, interface, method, args=None, done=lambda: None, failed=lambda error: None, timeout=30):
+        def finish(bus, result):
+            try:
+                bus.call_finish(result)
+            except GLib.Error as error:
+                failed(error.message)
+            else:
+                done()
+        self.bus.call(BLUEZ, path, interface, method, args, None, Gio.DBusCallFlags.NONE, timeout * 1000, None, finish)
+
+    def register(self, *_):
+        manager = ("/org/bluez", "org.bluez.AgentManager1")
+        self.call(*manager, "RegisterAgent", GLib.Variant("(os)", (AGENT, "KeyboardDisplay")),
+                  lambda: self.call(*manager, "RequestDefaultAgent", GLib.Variant("(o)", (AGENT,)), lambda: emit(ready=True)))
+
+    def asked(self, bus, sender, path, interface, method, args, call):
+        args = args.unpack()
+        if method in ("Release", "Cancel"):
+            self.question = None
+            emit(over=True)
+        elif method in ("DisplayPinCode", "DisplayPasskey"):
+            code = args[1] if method == "DisplayPinCode" else f"{args[1]:06}"
+            emit(ask="show", device=args[0], code=code, entered=args[2] if len(args) > 2 else 0)
+        else:
+            if self.question:
+                self.reject(self.question[1])
+            self.question = (method, call)
+            emit(ask=ASKS[method], device=args[0], code=f"{args[1]:06}" if method == "RequestConfirmation" else "", entered=0)
+            return
+        call.return_value(None)
+
+    @staticmethod
+    def reject(call):
+        call.return_dbus_error("org.bluez.Error.Rejected", "Rejected")
+
+    def answer(self, yes, value):
+        if not self.question:
+            return
+        (method, call), self.question = self.question, None
+        if not yes or (method == "RequestPasskey" and not (value.isdecimal() and len(value) <= 6)):
+            self.reject(call)
+        elif method == "RequestPinCode":
+            call.return_value(GLib.Variant("(s)", (value[:16],)))
+        elif method == "RequestPasskey":
+            call.return_value(GLib.Variant("(u)", (int(value),)))
+        else:
+            call.return_value(None)
+        emit(over=True)
+
+    def act(self, verb, device):
+        def failed(error):
+            emit(done=verb, device=device, error=next((why for text, why in REASONS if text in error), "failed"), detail=error)
+
+        def good():
+            emit(done=verb, device=device, error="")
+
+        def paired():
+            # Trusted, it may come back by itself; some devices (a phone) have nothing to connect to, paired all the same.
+            self.call(device, PROPERTIES, "Set", GLib.Variant("(ssv)", (DEVICE, "Trusted", GLib.Variant("b", True))))
+            self.call(device, DEVICE, "Connect", None, good, lambda error: good(), 40)
+
+        if verb == "pair":
+            self.call(device, DEVICE, "Pair", None, paired,
+                      lambda error: paired() if "AlreadyExists" in error else failed(error), 120)
+        elif verb == "cancel":
+            self.call(device, DEVICE, "CancelPairing")
+        elif verb == "forget":
+            self.call(device.rpartition("/")[0], "org.bluez.Adapter1", "RemoveDevice", GLib.Variant("(o)", (device,)), good, failed)
+        elif verb in ("connect", "disconnect"):
+            self.call(device, DEVICE, verb.capitalize(), None, good, failed, 40)
+
+
+def main():
+    pairing, loop = Pairing(), GLib.MainLoop()
+
+    def line(source, condition):
+        text = sys.stdin.readline()
+        if not text:
+            loop.quit()
+            return False
+        try:
+            command = json.loads(text)
+            if command["do"] == "answer":
+                pairing.answer(bool(command["yes"]), str(command.get("value", "")))
+            else:
+                pairing.act(command["do"], command["device"])
+        except (ValueError, KeyError, TypeError) as error:
+            print(f"bad command: {error}", file=sys.stderr)
+        return True
+    GLib.io_add_watch(sys.stdin.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, line)
+    loop.run()
+
+
+main()

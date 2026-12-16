@@ -406,11 +406,10 @@ Item {
                 detail: BluetoothStatus.activeDeviceSummary() || (BluetoothStatus.enabled
                     ? Translation.tr("Nothing connected") : Translation.tr("Off"))
                 IrisIconButton {
-                    materialIcon: BluetoothStatus.enabled ? "bluetooth" : "bluetooth_disabled"
-                    selected: BluetoothStatus.enabled
-                    enabled: BluetoothStatus.available
-                    Accessible.name: Translation.tr("Bluetooth")
-                    onClicked: if (Bluetooth.defaultAdapter) Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled
+                    materialIcon: "refresh"
+                    enabled: BluetoothPairing.enabled && !BluetoothPairing.searching && !BluetoothPairing.busy
+                    Accessible.name: Translation.tr("Look for devices")
+                    onClicked: BluetoothPairing.search()
                 }
             }
             // What is connected and has a battery, as a headset's controllers show theirs: an open gauge each, the
