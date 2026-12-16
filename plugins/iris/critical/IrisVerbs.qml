@@ -53,6 +53,10 @@ QtObject {
         }
     ]
 
+    function _island(open: bool): void {
+        if (open) GlobalStates.barOpen = true
+        IrisState.islandPageRequest = open ? "desktop" : "collapse"
+    }
     readonly property var verbs: ({
         owner: "iris",
         actions: {
@@ -78,10 +82,17 @@ QtObject {
         sidebar: {
             opens: side => Config.options?.iris?.sidebars?.[side]?.enable ?? true
         },
+        // iRiS's dashboard is the Island opened on its first page.
+        dashboard: {
+            toggle: () => { if (IrisState.islandExpanded) root._island(false); else root._island(true) },
+            open: () => root._island(true),
+            close: () => root._island(false)
+        },
+        // Without Orbit it is the compositor's own overview.
         taskview: {
-            toggle: () => { if (root._orbitOn()) IrisState.orbitOpen = !IrisState.orbitOpen; else if (CompositorService.isRin) NiriService.toggleOverview(); else GlobalStates.searchOpen = !GlobalStates.searchOpen },
-            open: () => { if (root._orbitOn()) IrisState.orbitOpen = true; else if (CompositorService.isRin) NiriService.toggleOverview(); else GlobalStates.searchOpen = true },
-            close: () => { IrisState.orbitOpen = false; GlobalStates.searchOpen = false }
+            toggle: () => { if (root._orbitOn()) IrisState.orbitOpen = !IrisState.orbitOpen; else if (CompositorService.isNiri || CompositorService.isRin) NiriService.toggleOverview(); else GlobalStates.searchOpen = !GlobalStates.searchOpen },
+            open: () => { if (root._orbitOn()) IrisState.orbitOpen = true; else if (CompositorService.isNiri || CompositorService.isRin) { if (!NiriService.inOverview) NiriService.toggleOverview() } else GlobalStates.searchOpen = true },
+            close: () => { IrisState.orbitOpen = false; GlobalStates.searchOpen = false; if (NiriService.inOverview) NiriService.toggleOverview() }
         },
         orbit: {
             toggle: () => { IrisState.orbitOpen = !IrisState.orbitOpen },

@@ -334,7 +334,7 @@ Item {
             readonly property bool fullscreenIdle: window.fullscreenCovered && !window.overFullscreen
             // Arranging the desktop the Dock recedes into the card with the chassis and shows as it rests there.
             readonly property bool revealed: !window.fullscreenIdle && (!root.autoHide || GlobalStates.widgetEditMode || window.edgeIntent || window.menuOpen
-                || window.askedShown || window.spotlightHere || window.workspaceEmpty || IrisState.edit)
+                || window.askedShown || window.spotlightHere || window.workspaceEmpty || NiriService.inOverview || IrisState.edit)
             onPointerOnDockChanged: {
                 if (window.pointerOnDock) {
                     hideDelay.stop()
@@ -344,6 +344,8 @@ Item {
                     if (!window.menuOpen) hideDelay.restart()
                 }
             }
+            // Choosing an app from the overview ends it: what was chosen is what one wants to see.
+            function leaveOverview(): void { if (NiriService.inOverview) NiriService.toggleOverview() }
             Timer { id: revealDwell; interval: 110; onTriggered: window.edgeIntent = true }
             Timer { id: hideDelay; interval: 420; onTriggered: if (!window.pointerOnDock && !window.menuOpen) window.edgeIntent = false }
             onMenuOpenChanged: {
@@ -816,6 +818,7 @@ Item {
                                     if (window.menuOpen) window.menuApp = null
                                     IrisState.dockShown = false
                                     if (IrisDockOrder.activate(entry.app)) appSlot.launched()
+                                    window.leaveOverview()
                                 }
                                 // A launch: iRiS hops; a Design that draws the slot answers it its own way (AIRISU prints it twice).
                                 property int launches: 0
@@ -866,7 +869,7 @@ Item {
                                     onClicked: appSlot.primary()
                                     middleClickAction: () => {
                                         const e = AppSearch.lookupDesktopEntry(entry.modelData.appId)
-                                        if (e) AppSearch.launchEntry(e)
+                                        if (e) { AppSearch.launchEntry(e); window.leaveOverview() }
                                         appSlot.launched()
                                     }
                                     altAction: () => {
@@ -1314,7 +1317,7 @@ Item {
                                     Accessible.name: Translation.tr("New window")
                                     onClicked: {
                                         const e = AppSearch.lookupDesktopEntry(menu.app?.appId ?? "")
-                                        if (e) AppSearch.launchEntry(e)
+                                        if (e) { AppSearch.launchEntry(e); window.leaveOverview() }
                                         window.menuApp = null
                                     }
                                 }
@@ -1363,6 +1366,7 @@ Item {
                                             } else card.win?.activate()
                                             IrisState.dockShown = false
                                             window.menuApp = null
+                                            window.leaveOverview()
                                         }
 
                                         Rectangle {
@@ -1599,6 +1603,7 @@ Item {
                                         if (CompositorService.isNiri && modelData.niriWindowId !== undefined) NiriService.focusWindow(modelData.niriWindowId)
                                         else modelData.activate()
                                         window.menuApp = null
+                                        window.leaveOverview()
                                     }
                                 }
                             }
@@ -1614,7 +1619,7 @@ Item {
                                 label: Translation.tr("New window")
                                 onClicked: {
                                     const e = AppSearch.lookupDesktopEntry(menu.app?.appId ?? "")
-                                    if (e) AppSearch.launchEntry(e)
+                                    if (e) { AppSearch.launchEntry(e); window.leaveOverview() }
                                     window.menuApp = null
                                 }
                             }

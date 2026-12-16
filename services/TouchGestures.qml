@@ -36,6 +36,7 @@ Singleton {
         overview: () => {
             if (!root._pinched && Date.now() - root._overviewAt <= 1500) return
             GlobalStates.allWindowsOpen = false
+            root._toggledAt = Date.now()
             root._shell(["taskview", "toggle"])
         },
         allWindows: () => GlobalStates.allWindowsOpen = !GlobalStates.allWindowsOpen,
@@ -45,9 +46,10 @@ Singleton {
         keyboard: () => root._shell(["osk", "toggle"])
     })
     property real _overviewAt: 0
+    property real _toggledAt: 0
     Connections {
         target: NiriService
-        function onInOverviewChanged(): void { root._overviewAt = Date.now() }
+        function onInOverviewChanged(): void { if (Date.now() - root._toggledAt > 1000) root._overviewAt = Date.now() }
     }
     function _shell(command: var): void {
         Quickshell.execDetached([Quickshell.shellPath("scripts/inir")].concat(command))
