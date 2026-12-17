@@ -2833,6 +2833,14 @@
      "values": []
     },
     {
+     "name": "info",
+     "args": [
+      "device"
+     ],
+     "description": "Everything about one device: addresses, data, time, signal and speed",
+     "values": []
+    },
+    {
      "name": "pause",
      "args": [],
      "description": "Pause the internet for everyone, who stay joined; again to resume",
@@ -2870,6 +2878,15 @@
       "minutes"
      ],
      "description": "Limit a device to an amount of MB and minutes, 0 for none",
+     "values": []
+    },
+    {
+     "name": "add",
+     "args": [
+      "device",
+      "mb"
+     ],
+     "description": "Add MB to a device's data limit",
      "values": []
     },
     {

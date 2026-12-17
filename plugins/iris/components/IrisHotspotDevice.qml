@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.services
 import qs.modules.iris.style
 
@@ -13,6 +14,7 @@ ColumnLayout {
     property real rowRadius: IrisStyle.radiusTile
     readonly property real d: IrisStyle.density
     property string typing: ""      // "data", "time" or "name": what the field is for
+    property bool info: false
     readonly property bool shut: root.device ? root.device.blocked || root.device.waiting : false
     spacing: 6 * root.d
 
@@ -30,6 +32,45 @@ ColumnLayout {
         else if (root.typing === "data") root.limit(root.typed * 1e6, root.device.limitSeconds, root.device.daily)
         else root.limit(root.device.limitBytes, root.typed * 60, root.device.daily)
         root.typing = ""
+    }
+
+    IrisNetworkRow {
+        rowRadius: root.rowRadius
+        glyph: "info"
+        label: Translation.tr("Device info")
+        detail: root.info ? Translation.tr("Tap an address to copy it") : root.device?.ip ?? ""
+        expandable: true
+        open: root.info
+        onTapped: root.info = !root.info
+        onExpanded: root.info = !root.info
+    }
+    Repeater {
+        model: root.info && root.device ? Hotspot.infoOf(root.device).length : 0
+        RowLayout {
+            id: fact
+            required property int index
+            readonly property var row: root.device ? Hotspot.infoOf(root.device)[fact.index] ?? null : null
+            property bool copied: false
+            Layout.fillWidth: true
+            Layout.leftMargin: 10 * root.d
+            Layout.rightMargin: 10 * root.d
+            spacing: 10 * root.d
+            Timer { id: told; interval: 1500; onTriggered: fact.copied = false }
+            TapHandler {
+                enabled: fact.row?.copy ?? false
+                onTapped: { Quickshell.clipboardText = fact.row.value; fact.copied = true; told.restart() }
+            }
+            IrisText { text: fact.row?.label ?? ""; role: IrisText.Meta }
+            IrisText {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: fact.copied ? Translation.tr("Copied") : fact.row?.value ?? ""
+                color: fact.row?.copy ? IrisStyle.accent : IrisStyle.text
+                font.pixelSize: IrisStyle.typeMeta
+            }
+        }
     }
 
     component Choices: ColumnLayout {
@@ -66,7 +107,7 @@ ColumnLayout {
         }
     }
     Choices {
-        visible: !root.shut
+        visible: !root.shut && !root.info
         title: Translation.tr("Data")
         kind: "data"
         presets: Hotspot.dataChoices
@@ -74,8 +115,25 @@ ColumnLayout {
         wordFor: Hotspot.amount
         onPicked: value => root.limit(value, root.device.limitSeconds, root.device.daily)
     }
+    Flow {
+        visible: !root.shut && !root.info && root.device?.limitBytes > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: 10 * root.d
+        Layout.rightMargin: 10 * root.d
+        spacing: 5 * root.d
+        Repeater {
+            model: Hotspot.moreChoices
+            IrisChip {
+                required property real modelData
+                glyph: "add"
+                label: Hotspot.amount(modelData)
+                Accessible.name: Translation.tr("Add %1").arg(label)
+                onClicked: Hotspot.addData(root.device, modelData)
+            }
+        }
+    }
     Choices {
-        visible: !root.shut
+        visible: !root.shut && !root.info
         title: Translation.tr("Time")
         kind: "time"
         presets: Hotspot.timeChoices
@@ -84,7 +142,7 @@ ColumnLayout {
         onPicked: value => root.limit(root.device.limitBytes, value, root.device.daily)
     }
     IrisControlRow {
-        visible: !root.shut && (root.device?.limitBytes > 0 || root.device?.limitSeconds > 0)
+        visible: !root.shut && !root.info && (root.device?.limitBytes > 0 || root.device?.limitSeconds > 0)
         plateRadius: root.rowRadius
         glyph: "today"
         label: Translation.tr("New every day")

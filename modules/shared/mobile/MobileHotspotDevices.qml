@@ -68,6 +68,7 @@ Column {
             readonly property string why: entry.device ? Hotspot.stateOf(entry.device) : ""
             readonly property bool shut: entry.device ? entry.device.blocked || entry.device.waiting : false
             readonly property bool open: root.opened === entry.modelData && entry.device !== null
+            property bool info: false
             property string typing: ""      // "data", "time" or "name": what the field is for
             readonly property real typed: Number(field.text.trim().replace(",", "."))
             readonly property bool valid: entry.typing === "name" || /^\d{1,7}([.,]\d+)?$/.test(field.text.trim()) && entry.typed > 0
@@ -161,8 +162,38 @@ Column {
                 y: head.height
                 width: parent.width - 36
                 spacing: 12
+                Column {
+                    visible: entry.info
+                    width: parent.width
+                    spacing: 6
+                    Repeater {
+                        model: entry.info && entry.device ? Hotspot.infoOf(entry.device).length : 0
+                        Item {
+                            id: fact
+                            required property int index
+                            readonly property var row: entry.device ? Hotspot.infoOf(entry.device)[fact.index] ?? null : null
+                            property bool copied: false
+                            width: parent.width
+                            height: factLabel.height
+                            Timer { id: told; interval: 1500; onTriggered: fact.copied = false }
+                            TapHandler {
+                                enabled: fact.row?.copy ?? false
+                                onTapped: { Quickshell.clipboardText = fact.row.value; fact.copied = true; told.restart() }
+                            }
+                            StyledText { id: factLabel; text: fact.row?.label ?? ""; color: Appearance.colors.colSubtext }
+                            StyledText {
+                                anchors { left: factLabel.right; leftMargin: 12; right: parent.right }
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: fact.copied ? Translation.tr("Copied") : fact.row?.value ?? ""
+                                color: fact.row?.copy ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer1
+                            }
+                        }
+                    }
+                }
                 Choices {
-                    visible: !entry.shut
+                    visible: !entry.shut && !entry.info
                     title: Translation.tr("Data")
                     kind: "data"
                     presets: Hotspot.dataChoices
@@ -170,8 +201,22 @@ Column {
                     wordFor: Hotspot.amount
                     onPicked: value => entry.limit(value, entry.device.limitSeconds, entry.device.daily)
                 }
+                Flow {
+                    visible: !entry.shut && !entry.info && entry.device?.limitBytes > 0
+                    width: parent.width
+                    spacing: 6
+                    Repeater {
+                        model: Hotspot.moreChoices
+                        MobileButton {
+                            required property real modelData
+                            glyph: "add"
+                            label: Hotspot.amount(modelData)
+                            onClicked: Hotspot.addData(entry.device, modelData)
+                        }
+                    }
+                }
                 Choices {
-                    visible: !entry.shut
+                    visible: !entry.shut && !entry.info
                     title: Translation.tr("Time")
                     kind: "time"
                     presets: Hotspot.timeChoices
@@ -213,6 +258,7 @@ Column {
                         label: Translation.tr("New every day")
                         onClicked: entry.limit(entry.device.limitBytes, entry.device.limitSeconds, !entry.device.daily)
                     }
+                    MobileButton { visible: entry.typing.length === 0; glyph: "info"; strong: entry.info; label: Translation.tr("Info"); onClicked: entry.info = !entry.info }
                     MobileButton { visible: entry.typing.length === 0; glyph: "edit"; label: Translation.tr("Rename"); onClicked: entry.type("name") }
                 }
             }

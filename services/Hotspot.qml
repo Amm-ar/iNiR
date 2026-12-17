@@ -46,6 +46,8 @@ Singleton {
                 try { s = JSON.parse(String(text ?? "")) } catch (_) { return }
                 root.available = s.available
                 root.on = s.on
+                root.links = s.links
+                root.channel = s.channel
                 root.guardInstalled = s.guard
                 if (!root.managed) root.clients = s.clients
                 root.source = s.source
@@ -105,9 +107,12 @@ Singleton {
     property bool managed: false
     property bool paused: false       // everyone stays joined without internet
     property bool askFirst: false     // a device not seen before waits for a yes
+    property var links: ({})          // address → how it is connected, from the last status
+    property string channel: ""
     property var devices: []          // joined, or with a rule of their own
     readonly property var macs: root.devices.map(d => d.mac)
     readonly property var dataChoices: [0, 100e6, 500e6, 1e9, 2e9, 5e9]
+    readonly property var moreChoices: [100e6, 500e6, 1e9]   // to add to a limit in one tap
     readonly property var timeChoices: [0, 900, 1800, 3600, 7200, 14400]
 
     function device(which: string): var {
@@ -138,6 +143,28 @@ Singleton {
         return d.blocked ? "block" : d.waiting ? "front_hand" : d.over ? "hourglass_disabled" : d.hold || root.paused ? "pause_circle" : "devices"
     }
 
+    // All there is to know about one, as rows: what it is, its value, and whether it is worth copying.
+    function infoOf(d: var): var {
+        const link = root.links[d.mac] ?? null, signal = link?.signal || d.signal
+        // The second lowest bit of the first byte marks an address the device made up.
+        const made = (parseInt(d.mac.slice(0, 2), 16) & 2) !== 0
+        return [
+            { label: Translation.tr("Status"), value: root.stateOf(d) || Translation.tr("Online") },
+            { label: Translation.tr("IP address"), value: d.ip || link?.ip || "", copy: true },
+            { label: Translation.tr("MAC address"), value: d.mac.toUpperCase(), copy: true },
+            { label: Translation.tr("Address type"), value: made ? Translation.tr("Private, made for this network") : Translation.tr("The device's own") },
+            { label: Translation.tr("Name it sent"), value: d.host || Translation.tr("None") },
+            { label: Translation.tr("Downloaded"), value: root.amount(d.down) },
+            { label: Translation.tr("Uploaded"), value: root.amount(d.up) },
+            { label: Translation.tr("Data"), value: root.amount(d.up + d.down) + (d.limitBytes > 0 ? " / " + root.amount(d.limitBytes) : "") },
+            { label: Translation.tr("Time online"), value: root.span(d.seconds) + (d.limitSeconds > 0 ? " / " + root.span(d.limitSeconds) : "") },
+            { label: Translation.tr("Joined"), value: d.joined && link ? Translation.tr("%1 ago").arg(root.span(link.since)) : "" },
+            { label: Translation.tr("Signal"), value: d.joined && signal < 0 ? `${signal >= -60 ? Translation.tr("Strong") : signal >= -72 ? Translation.tr("Good") : Translation.tr("Weak")} (${signal} dBm)` : "" },
+            { label: Translation.tr("Link speed"), value: d.joined && link?.speed > 0 ? Translation.tr("%1 Mbit/s").arg(Math.round(link.speed)) : "" },
+            { label: Translation.tr("Channel"), value: d.joined ? root.channel : "" }
+        ].filter(row => row.value.length > 0)
+    }
+
     function pause(on: bool): void { root._order({ do: "pause", on: on }) }
     function ask(on: bool): void { root._order({ do: "ask", on: on }) }
     function hold(mac: string, on: bool): void { root._order({ do: "hold", mac: mac, on: on }) }
@@ -147,6 +174,7 @@ Singleton {
     function limit(mac: string, bytes: real, seconds: real, daily: bool): void {
         root._order({ do: "limit", mac: mac, bytes: Math.round(bytes), seconds: Math.round(seconds), daily: daily })
     }
+    function addData(d: var, bytes: real): void { if (d.limitBytes > 0) root.limit(d.mac, d.limitBytes + bytes, d.limitSeconds, d.daily) }
     function startOver(mac: string): void { root._order({ do: "reset", mac: mac }) }
     function nickname(mac: string, name: string): void { root._order({ do: "rename", mac: mac, name: name }) }
     function _order(order: var): void { if (guard.running) guard.write(JSON.stringify(order) + "\n") }
@@ -188,17 +216,24 @@ Singleton {
         root._tries = 0
         if (first) return
         for (const d of s.devices) {
-            if (d.joined && d.over && before[d.mac] && !before[d.mac].over)
-                root._tell(d, d.over === "data" ? Translation.tr("Used up its %1").arg(root.amount(d.limitBytes)) : Translation.tr("Used up its %1").arg(root.span(d.limitSeconds)), Translation.tr("Start over"), "again")
+            if (d.joined && d.over && before[d.mac] && !before[d.mac].over) {
+                const again = [Translation.tr("Start over"), "again", ""]
+                root._tell(d, Translation.tr("Used up its %1").arg(d.over === "data" ? root.amount(d.limitBytes) : root.span(d.limitSeconds)),
+                    d.over === "data" ? [["+" + root.amount(root.moreChoices[0]), "add", String(root.moreChoices[0] / 1e6)], again] : [again])
+            }
             if (d.joined && d.waiting && !before[d.mac]?.waiting)
-                root._tell(d, Translation.tr("Wants to use your hotspot"), Translation.tr("Allow"), "allow")
+                root._tell(d, Translation.tr("Wants to use your hotspot"), [[Translation.tr("Allow"), "allow", ""]])
         }
     }
-    function _tell(d: var, text: string, choice: string, verb: string): void {
+    // choices: [[what the button says, the hotspot command it runs, its argument]], one or two.
+    function _tell(d: var, text: string, choices: var): void {
+        const [one, two] = [choices[0], choices[1] ?? ["", "", ""]]
         // Waits for the click, so it lives outside the shell; the name is an argument, never shell text.
         Quickshell.execDetached(["sh", "-c",
-            "a=$(notify-send -a \"$1\" -i network-wireless-hotspot -A yes=\"$2\" -- \"$3\" \"$4\"); [ \"$a\" = yes ] && exec \"$5\" hotspot \"$6\" \"$7\"",
-            "hotspot", Translation.tr("Hotspot"), choice, root.nameOf(d), text, Quickshell.shellPath("scripts/inir"), verb, d.mac])
+            "app=$1 name=$2 text=$3 inir=$4 mac=$5; shift 5; one=$1 two=$4; "
+            + "a=$(notify-send -a \"$app\" -i network-wireless-hotspot -A one=\"$one\" ${two:+-A two=\"$two\"} -- \"$name\" \"$text\"); "
+            + "case $a in one) exec \"$inir\" hotspot \"$2\" \"$mac\" ${3:+\"$3\"} ;; two) exec \"$inir\" hotspot \"$5\" \"$mac\" ${6:+\"$6\"} ;; esac",
+            "hotspot", Translation.tr("Hotspot"), root.nameOf(d), text, Quickshell.shellPath("scripts/inir"), d.mac, ...one, ...two])
     }
 
     // ─── The code a phone's camera reads ───
@@ -245,6 +280,12 @@ Singleton {
         function devices(): string {
             return root.managed ? root.devices.map(d => `${d.mac}  ${root.nameOf(d)}  ${root.usageOf(d)}  ${root.stateOf(d) || "online"}`).join("\n") || "no devices" : root._each("", () => {})
         }
+        /// Everything about one device: addresses, data, time, signal and speed
+        function info(device: string): string {
+            let out = ""
+            const said = root._each(device, d => { out = root.infoOf(d).map(row => `${row.label}: ${row.value}`).join("\n") })
+            return out || said
+        }
         /// Pause the internet for everyone, who stay joined; again to resume
         function pause(): string {
             if (!root.managed) return root._each("", () => {})
@@ -260,6 +301,12 @@ Singleton {
         function allow(device: string): string { return root._each(device, d => root.allow(d.mac)) }
         /// Limit a device to an amount of MB and minutes, 0 for none
         function limit(device: string, mb: int, minutes: int): string { return root._each(device, d => root.limit(d.mac, mb * 1e6, minutes * 60, d.daily)) }
+        /// Add MB to a device's data limit
+        function add(device: string, mb: int): string {
+            let limited = true
+            const said = root._each(device, d => { limited = d.limitBytes > 0; root.addData(d, Math.max(0, mb) * 1e6) })
+            return limited ? said : "it has no data limit"
+        }
         /// Count a device's data and time from zero again
         function again(device: string): string { return root._each(device, d => root.startOver(d.mac)) }
     }

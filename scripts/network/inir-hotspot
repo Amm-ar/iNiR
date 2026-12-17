@@ -10,6 +10,7 @@ import ctypes
 import ctypes.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,31 @@ def clients(device):
     return sum("lladdr" in line and "FAILED" not in line for line in run("ip", "neigh", "show", "dev", device)[1].splitlines())
 
 
+def links(device):
+    """How each joined device is connected: for how long, how fast, how strong, and its address on the network."""
+    found, mac = {}, ""
+    for line in run("iw", "dev", device, "station", "dump")[1].splitlines():
+        if line.startswith("Station "):
+            mac = line.split()[1].lower()
+            found[mac] = {"since": 0, "speed": 0, "signal": 0, "ip": ""}
+            continue
+        key, _, value = line.strip().partition(":")
+        name = {"connected time": "since", "tx bitrate": "speed", "signal": "signal"}.get(key)
+        if name and mac:
+            try:
+                found[mac][name] = float(value.split()[0])
+            except (ValueError, IndexError):
+                pass
+    for line in run("ip", "-4", "neigh", "show", "dev", device)[1].splitlines():
+        part = line.split()
+        if "lladdr" in part:
+            mac = part[part.index("lladdr") + 1].lower()
+            if mac in found:
+                found[mac]["ip"] = part[0]
+    channel = re.search(r"channel (\d+) \((\d+) MHz\)", run("iw", "dev", device, "info")[1])
+    return found, f"{'2.4' if int(channel[2]) < 3000 else '5' if int(channel[2]) < 5925 else '6'} GHz, {channel[1]}" if channel else ""
+
+
 def status():
     device, connection = card()
     on = bool(device) and connection == NAME
@@ -59,7 +85,8 @@ def status():
         ports = run("nmcli", "-g", "GENERAL.IP-IFACE", "device", "show", name)[1].strip() if kind == "gsm" else name
         if way and way == ports:
             source = profile
-    print(json.dumps({"available": bool(device), "on": on, "clients": clients(device) if on else 0, "source": source,
+    joined, channel = links(device) if on else ({}, "")
+    print(json.dumps({"links": joined, "channel": channel, "available": bool(device), "on": on, "clients": clients(device) if on else 0, "source": source,
                       "wifi": connection if device and not on else "", "overWifi": bool(way) and way == device,
                       "guard": os.access(GUARD, os.X_OK)}))
 
