@@ -914,7 +914,7 @@ Item {
                         // More than fit: the last row shows half, so it reads as a list that goes on.
                         readonly property real rowsShown: {
                             const rows = Math.ceil(root.appResults.length / apps.columns)
-                            const room = Math.min(root.height * 0.7, surface.room - head.implicitHeight) - 2 * apps.pad
+                            const room = Math.min(root.height * 0.58, surface.room - head.implicitHeight) - 2 * apps.pad
                             return rows * appGrid.cellHeight <= room ? rows : Math.max(1, Math.floor(room / appGrid.cellHeight - 0.5) + 0.5)
                         }
                         IrisEmpty {
