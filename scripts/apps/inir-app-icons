@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""App icons Qt will not find by itself, for services/AppSearch.qml: one "kind<tab>name<tab>file" a line.
+
+inir-app-icons THEME SINCE   SINCE is when the shell started, in seconds
+kind "found"  an icon in hicolor, pixmaps or loose in an icons folder (Debian's Spyder): for a name Qt does not know
+kind "fresh"  one put there after SINCE that THEME has none of its own for: Qt keeps to what it saw at the start
+"""
+import os
+import sys
+
+TYPES = (".svg", ".png")
+theme, since = sys.argv[1], float(sys.argv[2])
+home = os.path.expanduser("~")
+shares = [os.environ.get("XDG_DATA_HOME") or home + "/.local/share",
+          *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+
+
+def files(folder):
+    try:
+        with os.scandir(folder) as inside:
+            return [(*os.path.splitext(e.name), e.path) for e in inside if e.name.endswith(TYPES)]
+    except OSError:
+        return []
+
+
+def size(folder):   # a drawing first, then the largest up to 256 px, then larger ones
+    if folder == "scalable":
+        return 10000
+    first = folder.split("x")[0]
+    side = int(first) if first.isdigit() else 0
+    return side * (2 if "@2" in folder else 1) if side <= 256 else 1
+
+
+best = {}
+for share in dict.fromkeys(s.rstrip("/") for s in shares if s):
+    hicolor = share + "/icons/hicolor"
+    places = []
+    if os.path.isdir(hicolor):
+        places = [(size(f), f"{hicolor}/{f}/apps") for f in os.listdir(hicolor)]
+    for rank, folder in places + [(0, share + "/icons"), (0, share + "/pixmaps")]:
+        for name, kind, path in files(folder):
+            if name not in best or rank > best[name][0]:
+                best[name] = (rank, path)
+
+own = set()
+if theme and theme != "hicolor" and "/" not in theme:
+    for base in [home + "/.icons", *(s + "/icons" for s in shares)]:
+        for _, _, names in os.walk(f"{base}/{theme}"):
+            own.update(os.path.splitext(n)[0] for n in names)
+for name, (_, path) in best.items():
+    try:
+        fresh = name not in own and os.stat(path).st_ctime > since   # dpkg sets the other times back
+    except OSError:
+        continue
+    print("fresh" if fresh else "found", name, path, sep="\t")

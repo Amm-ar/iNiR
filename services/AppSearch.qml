@@ -4,6 +4,7 @@ import QtQuick
 import qs.modules.common
 import qs.modules.common.functions
 import Quickshell
+import Quickshell.Io
 
 /**
  * - Eases fuzzy searching for applications by name
@@ -188,8 +189,39 @@ Singleton {
         id: internal
         property var rebuildTimer: Timer {
             interval: 500
-            onTriggered: root._rebuildCache()
+            onTriggered: { root._rebuildCache(); root._findIcons() }
         }
+    }
+
+    // Icon files Qt misses, name → path (scripts/apps/inir-app-icons). It skips loose icons, and keeps to what it saw
+    // at the start: an app installed or updated since then would draw as the generic icon until a restart.
+    property var _foundIcons: ({})
+    property var _freshIcons: ({})
+    readonly property real _started: Date.now() / 1000
+    readonly property string _iconTheme: Config.options?.appearance?.iconTheme ?? ""
+    on_IconThemeChanged: root._findIcons()
+    function _findIcons(): void { iconFinder.running = false; iconSettle.restart() }
+    Timer { id: iconSettle; interval: 1500; onTriggered: iconFinder.running = true }
+    Process {
+        id: iconFinder
+        command: [Quickshell.shellPath("scripts/apps/inir-app-icons"), root._iconTheme, String(Math.floor(root._started))]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = {}, fresh = {}
+                for (const line of text.split("\n")) {
+                    const [kind, name, path] = line.split("\t")
+                    if (path) (kind === "fresh" ? fresh : found)[name] = path
+                }
+                if (Object.keys(found).length === 0) return
+                root._foundIcons = found
+                root._freshIcons = fresh
+            }
+        }
+    }
+    function _iconUrl(name: string): string {
+        if (root._freshIcons[name]) return "file://" + root._freshIcons[name]
+        const known = Quickshell.iconPath(name, true)
+        return known.length > 0 ? known : root._foundIcons[name] ? "file://" + root._foundIcons[name] : ""
     }
 
     Connections {
@@ -197,7 +229,7 @@ Singleton {
         function onValuesChanged() { internal.rebuildTimer.restart() }
     }
 
-    Component.onCompleted: _rebuildCache()
+    Component.onCompleted: { _rebuildCache(); _findIcons() }
 
     function _rebuildCache(): void {
         const entries = Array.from(DesktopEntries.applications.values)
@@ -387,7 +419,7 @@ Singleton {
 
     function iconExists(iconName) {
         if (!iconName || iconName.length == 0) return false;
-        return (Quickshell.iconPath(iconName, true).length > 0) 
+        return (root._iconUrl(iconName).length > 0) 
             && !iconName.includes("image-missing");
     }
 
@@ -669,7 +701,7 @@ Singleton {
             const icon = String(raw ?? "");
             if (!icon.length || icon.includes("image-missing")) continue;
             if (icon.startsWith("/") || icon.startsWith("file://")) return root.resolveIcon(icon, "");
-            if (root.iconExists(icon)) return Quickshell.iconPath(icon);
+            if (root.iconExists(icon)) return root._iconUrl(icon);
         }
         return "";
     }
@@ -725,6 +757,6 @@ Singleton {
             return iconNameOrPath.startsWith("file://") ? iconNameOrPath : "file://" + path;
         }
         
-        return root.iconExists(iconNameOrPath) ? Quickshell.iconPath(iconNameOrPath) : root.iconSource([], fallback);
+        return root.iconExists(iconNameOrPath) ? root._iconUrl(iconNameOrPath) : root.iconSource([], fallback);
     }
 }
