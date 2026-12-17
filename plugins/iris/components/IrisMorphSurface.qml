@@ -50,7 +50,7 @@ Item {
     // A Place that meets the frame hands its body to the chassis of its output (`fieldBacked`): the frame's
     // field draws it with the join, the shadow and the blur, and this window only carries the content.
     // `chassisJoin` adds what the body joins ({ id, joins, fuse }), an `edge` body to join past the screen
-    // edge, and `grow` ("top", "left"…) to extend the body under that edge by its radius.
+    // edge, `grow` ("top", "left"…) to extend the body under that edge by its radius, and `below` to reach further down.
     property string chassisKey: ""
     property var chassisJoin: ({})
     // Lives in an Overlay window of its own: it may lease the chassis while `chassisLeases` (IrisFrame.leases).
@@ -75,6 +75,7 @@ Item {
         const body = { x: at.x + root.windowOffset.x, y: at.y + root.windowOffset.y, width: chassis.width, height: chassis.height, radius: r,
             corners: chassis.corners, id: join.id ?? root.chassisKey, joins: join.joins ?? "", fuse: join.fuse ?? 0, paints: true,
             glass: glass, frost: root.frost }
+        body.height += join.below ?? 0
         if (join.grow === "top") { body.y -= r; body.height += r }
         else if (join.grow === "bottom") body.height += r
         else if (join.grow === "left") { body.x -= r; body.width += r }

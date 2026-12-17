@@ -126,6 +126,8 @@ Singleton {
     // iRiS Dock held on screen by IPC (`inir iris dock show`) until hidden again
     // or an app is chosen from it.
     property bool dockShown: false
+    // Spotlight was asked for from the Dock: it grows out of it, until it closes.
+    property bool spotlightFromDock: false
     // Opens an app's windows or menu on the focused Dock: { appId, mode: "windows" | "menu" }.
     property var dockMenuRequest: null
     property var dockSlide: null

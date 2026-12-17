@@ -1854,6 +1854,12 @@
      "values": []
     },
     {
+     "name": "apps",
+     "args": [],
+     "description": "Every installed app in a grid to browse; again to close",
+     "values": []
+    },
+    {
      "name": "gallerySource",
      "args": [
       "source",

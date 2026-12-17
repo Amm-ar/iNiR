@@ -1760,6 +1760,7 @@
             "magnifySize": 150,
             "badges": true,
             "launcher": true,
+            "launcherOpens": "apps",
             "reorder": true,
             "arrange": "pinned",
             "revealOnEmpty": true,

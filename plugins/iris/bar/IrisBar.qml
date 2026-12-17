@@ -408,6 +408,14 @@ Scope {
             IrisState.spotlightQuery = query
             GlobalStates.searchOpen = true
         }
+        /// Every installed app in a grid to browse; again to close
+        function apps(): string {
+            if (GlobalStates.searchOpen) { GlobalStates.searchOpen = false; return "closed" }
+            IrisState.spotlightQuery = Config.options?.search?.prefix?.app ?? ">"
+            IrisState.spotlightFromDock = IrisFrame.dockEdge === "bottom" && !IrisFrame.rail && (Config.options?.iris?.dock?.enable ?? true)
+            GlobalStates.searchOpen = true
+            return "open"
+        }
         /// Show or hide an online source in the wallpaper gallery: `wallhaven`, `live`, `moewalls`, `lw4f`, `konachan`, `yandere`, `commons`, `safebooru`, `danbooru`, `desktophut`, `sakuga`, `commonsvideo`, then
         /// `on`, `off` or `toggle`; returns the sources shown, in order
         function gallerySource(source: string, state: string): string {

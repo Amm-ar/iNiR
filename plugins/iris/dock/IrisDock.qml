@@ -669,6 +669,9 @@ Item {
                                     IrisState.editTarget = "dock"
                                     return
                                 }
+                                if (!GlobalStates.searchOpen && (root.options?.launcherOpens ?? "apps") === "apps")
+                                    IrisState.spotlightQuery = Config.options?.search?.prefix?.app ?? ">"
+                                if (!GlobalStates.searchOpen) IrisState.spotlightFromDock = root.atBottom && !root.rail
                                 GlobalStates.searchOpen = !GlobalStates.searchOpen
                             }
                             onContainsMouseChanged: nameLabel.present(containsMouse ? launcherSlot : null, launcherArea.label)
@@ -1150,7 +1153,7 @@ Item {
                     return nameLabel.target ? nameLabel.target.mapToItem(window, nameLabel.target.width / 2, nameLabel.target.height / 2) : Qt.point(0, 0)
                 }
                 visible: opacity > 0.01
-                opacity: nameLabel.shown && !window.menuOpen && window.revealed ? 1 : 0
+                opacity: nameLabel.shown && !window.menuOpen && window.revealed && !(IrisState.spotlightFromDock && window.spotlightHere) ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: IrisStyle.duration(120); easing.type: IrisStyle.feedbackEasing } }
                 width: tagSkin.active ? (tagSkin.item?.implicitWidth ?? 0) : labelText.implicitWidth + 22 * root.d
                 height: Math.round(28 * root.d)

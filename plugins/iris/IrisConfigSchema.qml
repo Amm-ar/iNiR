@@ -63,6 +63,7 @@ JsonObject {
         property int magnifySize: 150 // hovered icon at its largest, % of its size
         property bool badges: true // Unread notification counts on app icons
         property bool launcher: true // Applications button at the start of the Dock
+        property string launcherOpens: "apps" // "apps" every app in a grid, "suggestions" Spotlight's first page
         property bool reorder: true
         property string arrange: "pinned" // "pinned" (pinned apps keep their place while open) or "opened" (open apps together, in the order opened)
         property bool revealOnEmpty: true // Auto-hide keeps the dock shown on an empty workspace

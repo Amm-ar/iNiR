@@ -139,7 +139,12 @@ Item {
     }
 
     readonly property var island: IrisState.islandGeometry?.[root.screen?.name ?? ""] ?? null
-    readonly property bool fromIsland: String(root.options?.opens ?? "floating") === "island"
+    // Asked for from a Dock along the bottom, it is that Dock grown upwards: one body, its apps along the foot.
+    readonly property bool fromDock: IrisState.spotlightFromDock
+    readonly property bool dockNotch: Config.options?.iris?.dock?.notch ?? false
+    readonly property real dockTop: root.height - IrisFrame.dockBand - IrisFrame.dockMargin
+    readonly property real dockWidth: (IrisState.dockBody?.[root.screen?.name ?? ""] ?? []).find(body => body.id === "dock")?.width ?? Math.round(480 * IrisStyle.density)
+    readonly property bool fromIsland: !root.fromDock && String(root.options?.opens ?? "floating") === "island"
         && root.island !== null && root.island.width > 0
     readonly property bool islandBottom: root.island?.bottomEdge ?? false
     readonly property string islandSide: root.island?.vertical ? String(root.island.edge) : ""
@@ -168,13 +173,31 @@ Item {
             }
         })
     }
-    readonly property var visibleResults: root.browsing ? root.suggestions : root.searchResults
+    // ">" is every app to browse, in a grid by name; typed words narrow it.
+    readonly property string appPrefix: Config.options?.search?.prefix?.app ?? ">"
+    readonly property bool appMode: root.appPrefix.length > 0 && root.settled.startsWith(root.appPrefix)
+    property int appColumns: 6
+    readonly property var appResults: {
+        if (!root.here || !root.appMode) return []
+        const query = root.settled.slice(root.appPrefix.length).trim()
+        const entries = query.length > 0 ? AppSearch.fuzzyQuery(query).map(hit => hit.originalEntry)
+            : Array.from(AppSearch.list).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+        const seen = new Set()
+        return entries.filter(entry => entry && !seen.has(entry.id) && seen.add(entry.id)).map(entry => ({
+            appId: entry.id,
+            name: AppSearch.cleanAppName(entry.name) || entry.id,
+            comment: entry.comment || entry.genericName || "",
+            iconName: IconThemeService.smartIconName(entry.icon, entry.id),
+            execute: () => AppSearch.launchEntry(entry)
+        }))
+    }
+    readonly property var visibleResults: root.browsing ? root.suggestions : root.appMode ? root.appResults : root.searchResults
     // The rows keep their delegate while the same result stays (ScriptModel by rowKey): a plain array made the
     // Repeater destroy and build every row on each update, ~2.5 ms a row.
     readonly property var keyedResults: {
         const seen = ({})
         const single = [Translation.tr("Math"), Translation.tr("Command"), Translation.tr("Web")]
-        return (root.browsing ? [] : root.searchResults).map((entry, index) => {
+        return (root.browsing || root.appMode ? [] : root.searchResults).map((entry, index) => {
             const type = String(entry?.type ?? "")
             let key = single.includes(type) ? type
                 : type + "|" + String(entry?.rawValue ?? entry?.id ?? (String(entry?.name ?? "") + "|" + String(entry?.comment ?? "")))
@@ -269,11 +292,15 @@ Item {
     }
 
     function handleKey(event): void {
+        const tiled = root.browsing || root.appMode
         const forward = event.key === Qt.Key_Down || event.key === Qt.Key_Tab
-            || (root.browsing && event.key === Qt.Key_Right)
+            || (tiled && event.key === Qt.Key_Right)
         const backward = event.key === Qt.Key_Up || event.key === Qt.Key_Backtab
-            || (root.browsing && event.key === Qt.Key_Left)
-        if (forward) {
+            || (tiled && event.key === Qt.Key_Left)
+        if (root.appMode && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)) {
+            root.disarmPointerSelection()
+            root.moveSelection(event.key === Qt.Key_Down ? root.appColumns : -root.appColumns)
+        } else if (forward) {
             root.disarmPointerSelection()
             root.moveSelection(1)
         } else if (backward) {
@@ -301,7 +328,7 @@ Item {
     // Escape, from the chassis's one Shortcut: the words first, then Spotlight.
     function escapeKey(): bool {
         if (!(root.here && GlobalStates.searchOpen)) return false
-        if (LauncherSearch.query.length > 0) LauncherSearch.query = ""
+        if (LauncherSearch.query.length > 0 && LauncherSearch.query !== root.appPrefix) LauncherSearch.query = ""
         else GlobalStates.searchOpen = false
         return true
     }
@@ -416,18 +443,27 @@ Item {
                 blur: 32 * stage.d
                 spread: -6 * stage.d
                 color: IrisStyle.shadow
-                visible: !root.fromIsland
+                visible: !root.fromIsland && !root.fromDock
                 opacity: IrisStyle.shadowAt(surface.progress)
             }
             IrisMorphSurface {
                 id: surface
                 compositorBlurred: true
                 open: root.here && GlobalStates.searchOpen
-                settles: true
+                settles: !root.fromDock
                 motionSurface: "spotlight"
                 fieldBacked: true
                 chassisKey: "spotlight"
                 chassisJoin: {
+                    if (root.fromDock) {
+                        const below = IrisFrame.dockBand * Math.max(0, Math.min(1, surface.progress))
+                        if (!root.dockNotch) return { below: below }
+                        if (IrisFrame.framed) return { joins: "frame", fuse: IrisStyle.fuseEdge, grow: "bottom", below: below }
+                        const k = IrisStyle.fuseEdge, deep = Math.max(8, k)
+                        return { joins: "spotlightEdge", fuse: k, grow: "bottom", below: below,
+                            edge: { x: -2 * k, y: root.height + 1, width: root.width + 4 * k, height: deep,
+                                radius: 0, paints: true, fuse: 0, id: "spotlightEdge", glass: IrisStyle.surfaceGlass("spotlight") } }
+                    }
                     if (!root.joinsEdge) return {}
                     const grow = root.islandBottom ? "bottom" : "top"
                     if (root.joinsFrame) return { id: "spotlight", joins: "frame", fuse: IrisStyle.fuseEdge, grow: grow }
@@ -437,25 +473,28 @@ Item {
                             radius: 0, paints: true, fuse: 0, id: "spotlightEdge", glass: IrisStyle.surfaceGlass("spotlight") } }
                 }
                 readonly property real dissolve: root.fromIsland ? IrisStyle.ramp(surface.progress, 0, 0.14) : 1
-                origin: root.fromIsland ? ({ x: root.island.x - IrisFrame.band, y: root.island.y - IrisFrame.band,
+                origin: root.fromDock ? ({ x: (root.width - root.dockWidth) / 2, y: root.dockTop,
+                    width: root.dockWidth, height: IrisFrame.dockBand, radius: Math.min(surface.radius, IrisFrame.dockBand / 2) }) : root.fromIsland ? ({ x: root.island.x - IrisFrame.band, y: root.island.y - IrisFrame.band,
                     width: root.island.width, height: root.island.height, radius: Math.min(root.island.width, root.island.height) / 2 }) : null
-                originShare: root.fromIsland ? 1 : IrisStyle.absorbShare
+                originShare: root.fromIsland || root.fromDock ? 1 : IrisStyle.absorbShare
                 color: root.fromIsland ? ColorUtils.applyAlpha(IrisStyle.bodySurface, surface.dissolve) : IrisStyle.surface
-                light: root.fromIsland ? "transparent" : IrisStyle.surfaceLight("spotlight", IrisStyle.wallpaperLight)
+                light: root.fromIsland || root.fromDock ? "transparent" : IrisStyle.surfaceLight("spotlight", IrisStyle.wallpaperLight)
                 lightFrom: IrisFrame.islandEdge
                 radius: IrisStyle.surfaceRadius("spotlight", IrisStyle.radiusPanel)
-                width: Math.max(320, Math.min(root.width - 32, Math.max(480, Number(root.options?.width ?? 640) * stage.d)))
+                width: Math.max(320, Math.min(root.width - 32, Math.max(480, Number(root.options?.width ?? 640) * stage.d,
+                    root.fromDock ? root.dockWidth + 48 * stage.d : 0)))
                 x: !root.fromIsland ? (root.width - width) / 2
                     : root.islandSide === "left" ? Math.round(root.island.x - IrisFrame.band)
                     : root.islandSide === "right" ? Math.round(root.island.x - IrisFrame.band + root.island.width - width)
                     : Math.round(Math.max(8, Math.min(root.width - width - 8, root.island.x - IrisFrame.band + root.island.width / 2 - width / 2)))
-                y: !root.fromIsland ? Math.max(72, Math.round(root.height * 0.2))
+                y: root.fromDock ? Math.round(root.dockTop - height) : !root.fromIsland ? Math.max(72, Math.round(root.height * 0.2))
                     : root.islandSide.length > 0 ? Math.round(Math.max(8, Math.min(root.height - height - 8,
                         root.island.y - IrisFrame.band + root.island.height / 2 - height / 2)))
                     : root.islandBottom ? Math.round(root.island.y - IrisFrame.band + root.island.height - height)
                     : Math.round(root.island.y - IrisFrame.band)
                 readonly property real room: {
                     const top = root.edgeClear("top")
+                    if (root.fromDock) return root.dockTop - top
                     const bottom = root.edgeClear("bottom")
                     if (root.fromIsland && root.islandSide.length > 0) return root.height - top - bottom
                     if (root.fromIsland && root.islandBottom) return root.island.y - IrisFrame.band + root.island.height - top
@@ -463,7 +502,7 @@ Item {
                     return root.height - y - bottom
                 }
                 height: Math.min(body.implicitHeight, Math.max(Math.round(160 * stage.d), surface.room))
-                onClosed: LauncherSearch.query = ""
+                onClosed: { LauncherSearch.query = ""; if (root.here) IrisState.spotlightFromDock = false }
                 onSettledChanged: if (surface.settled && surface.open) stage.focusInput()
                 Behavior on height {
                     enabled: surface.settled
@@ -474,7 +513,7 @@ Item {
 
                 GridLayout {
                     id: body
-                    readonly property bool fieldLast: root.fromIsland && root.islandBottom
+                    readonly property bool fieldLast: root.fromDock || root.fromIsland && root.islandBottom
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -528,7 +567,8 @@ Item {
                                     { key: prefix.action ?? "/", label: Translation.tr("Actions"), glyph: "bolt" },
                                     { key: prefix.emojis ?? ":", label: Translation.tr("Emoji"), glyph: "mood" },
                                     { key: prefix.webSearch ?? "?", label: Translation.tr("Web"), glyph: "travel_explore" },
-                                    { key: prefix.shellCommand ?? "$", label: Translation.tr("Command"), glyph: "terminal" }
+                                    { key: prefix.shellCommand ?? "$", label: Translation.tr("Command"), glyph: "terminal" },
+                                    { key: root.appPrefix, label: Translation.tr("All apps"), glyph: "apps" }
                                 ]
                             }
                             readonly property var mode: modeToken.modes.find(m => String(m.key).length > 0 && LauncherSearch.query.startsWith(m.key)) ?? null
@@ -602,7 +642,7 @@ Item {
                         Layout.leftMargin: head.look ? Number(head.look.ruleInset ?? 0) : 24 * stage.d
                         Layout.rightMargin: Layout.leftMargin
                         implicitHeight: head.look ? Number(head.look.ruleWeight ?? 1) : 1
-                        visible: results.visible || browse.visible
+                        visible: results.visible || browse.visible || apps.visible
                         color: head.look?.ruleColour ?? IrisStyle.hairline
                     }
 
@@ -636,6 +676,15 @@ Item {
                                 color: IrisStyle.muted
                                 font.pixelSize: IrisStyle.typeMeta
                                 font.weight: IrisStyle.weight(Font.DemiBold)
+                            }
+                            IrisButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14 * stage.d
+                                anchors.verticalCenter: parent.verticalCenter
+                                implicitHeight: Math.round(26 * stage.d)
+                                quiet: true
+                                text: Translation.tr("All apps")
+                                onClicked: { LauncherSearch.query = root.appPrefix; stage.focusInput() }
                             }
                         }
 
@@ -850,10 +899,109 @@ Item {
                     }
 
                     Item {
+                        id: apps
+                        Layout.row: body.fieldLast ? 0 : 3
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: Math.min(apps.implicitHeight, Math.round(96 * stage.d))
+                        visible: root.appMode
+                        readonly property real pad: Math.round(12 * stage.d)
+                        readonly property int columns: Math.max(3, Math.floor((surface.width - 2 * apps.pad) / (100 * stage.d)))
+                        onColumnsChanged: root.appColumns = apps.columns
+                        Component.onCompleted: root.appColumns = apps.columns
+                        implicitHeight: root.appResults.length === 0 ? noApp.implicitHeight + Math.round(30 * stage.d)
+                            : apps.rowsShown * appGrid.cellHeight + 2 * apps.pad
+                        // More than fit: the last row shows half, so it reads as a list that goes on.
+                        readonly property real rowsShown: {
+                            const rows = Math.ceil(root.appResults.length / apps.columns)
+                            const room = Math.min(root.height * 0.7, surface.room - head.implicitHeight) - 2 * apps.pad
+                            return rows * appGrid.cellHeight <= room ? rows : Math.max(1, Math.floor(room / appGrid.cellHeight - 0.5) + 0.5)
+                        }
+                        IrisEmpty {
+                            id: noApp
+                            x: Math.round(20 * stage.d)
+                            y: Math.round(10 * stage.d)
+                            width: Math.max(0, parent.width - 2 * x)
+                            visible: root.appResults.length === 0
+                            extent: Math.round(74 * stage.d)
+                            text: Translation.tr("No app by that name. Try fewer letters.")
+                        }
+                        GridView {
+                            id: appGrid
+                            IrisScrollFeel {}
+                            anchors.fill: parent
+                            anchors.margins: apps.pad
+                            clip: true
+                            cellWidth: Math.floor(width / apps.columns)
+                            cellHeight: Math.round(104 * stage.d)
+                            // Keyed by app, so a tile stays while the words change around it.
+                            model: ScriptModel { objectProp: "appId"; values: root.appResults }
+                            Connections {
+                                target: root
+                                function onSelectedIndexChanged(): void { if (root.appMode) appGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain) }
+                                function onAppResultsChanged(): void { Qt.callLater(appGrid.positionViewAtBeginning) }
+                            }
+                            delegate: MouseArea {
+                                id: app
+                                required property var modelData
+                                required property int index
+                                readonly property bool chosen: root.selectedIndex === app.index
+                                width: appGrid.cellWidth
+                                height: appGrid.cellHeight
+                                hoverEnabled: true
+                                cursorShape: root.pointerSelectionArmed ? Qt.PointingHandCursor : Qt.BlankCursor
+                                Accessible.role: Accessible.Button
+                                Accessible.name: app.modelData.name
+                                onPositionChanged: event => {
+                                    if (!appGrid.moving && root.armPointerSelection(app, event) && !app.chosen) root.selectedIndex = app.index
+                                }
+                                onClicked: {
+                                    root.pointerSelectionArmed = true
+                                    root.selectedIndex = app.index
+                                    root.executeSelected()
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: Math.round(2 * stage.d)
+                                    radius: IrisStyle.concentric(surface.radius, 18 * stage.d, IrisStyle.radiusRow)
+                                    color: IrisStyle.rowSelectionFill
+                                    opacity: app.chosen ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: IrisStyle.duration(120); easing.type: IrisStyle.feedbackEasing } }
+                                }
+                                SmartAppIcon {
+                                    id: appIcon
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: Math.round(10 * stage.d)
+                                    icon: app.modelData.iconName
+                                    fallback: "application-x-executable"
+                                    iconSize: Math.round(46 * stage.d)
+                                    scale: app.pressed ? IrisStyle.pressScale(0.92) : 1
+                                    Behavior on scale { NumberAnimation { duration: IrisStyle.feedbackDuration; easing.type: IrisStyle.feedbackEasing } }
+                                }
+                                IrisText {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: Math.round(6 * stage.d)
+                                    anchors.top: appIcon.bottom
+                                    anchors.topMargin: Math.round(6 * stage.d)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: app.modelData.name
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    font.pixelSize: IrisStyle.typeFootnote
+                                    color: app.chosen ? IrisStyle.rowSelectionLabel : IrisStyle.subtext
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
                         id: results
                         Layout.row: body.fieldLast ? 0 : 3
                         Layout.fillWidth: true
-                        visible: !root.browsing
+                        visible: !root.browsing && !root.appMode
                         // Compute the exact natural height without creating offscreen rows.
                         readonly property var rowMetrics: {
                             let y = Math.round(8 * stage.d)
