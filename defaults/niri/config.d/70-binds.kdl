@@ -105,6 +105,8 @@ binds {
 
     // Maximise the column, keeping the gaps
     Mod+D { maximize-column; }
+    // Minimize to the Dock; its icon brings the window back.
+    Mod+Alt+M { spawn "inir" "minimize" "minimize"; }
 
     // Maximize window to screen edges (no gaps, like traditional maximize).
     // Mod+M { maximize-window-to-edges; }

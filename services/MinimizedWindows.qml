@@ -236,6 +236,8 @@ Singleton {
         const targetWorkspace = restoreWorkspace(info, false);
         if (!targetWorkspace || !NiriService.moveWindowToWorkspaceById(windowId, targetWorkspace.id, true))
             return;
+        // Niri's own focus only follows a window that already had it.
+        NiriService.focusWindow(windowId);
 
         delete minimizedWindows[windowId];
         minimizedIds = minimizedIds.filter(id => id !== windowId);
@@ -256,6 +258,8 @@ Singleton {
         const targetWorkspace = restoreWorkspace(info, true);
         if (!targetWorkspace || !NiriService.moveWindowToWorkspaceById(windowId, targetWorkspace.id, true))
             return;
+        // Niri's own focus only follows a window that already had it.
+        NiriService.focusWindow(windowId);
 
         delete minimizedWindows[windowId];
         minimizedIds = minimizedIds.filter(id => id !== windowId);

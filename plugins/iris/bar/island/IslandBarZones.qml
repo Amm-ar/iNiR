@@ -869,8 +869,9 @@ Item {
                     .sort((a, b) => a.idx - b.idx)
                 const windows = NiriService.windows ?? []
                 const used = all.map(ws => windows.some(w => w.workspace_id === ws.id))
-                return all.filter((ws, i) => ws.is_active || used[i] || i < all.length - 1)
-                    .map(ws => ({ id: ws.id, active: ws.is_active, urgent: ws.is_urgent ?? false,
+                // The one holding minimized windows is not somewhere to go; the rest keep the number Mod reaches them by.
+                return all.filter((ws, i) => ws.is_active || !MinimizedWindows.isStashWorkspace(ws.id) && (used[i] || i < all.length - 1))
+                    .map(ws => ({ id: ws.id, idx: ws.idx, active: ws.is_active, urgent: ws.is_urgent ?? false,
                         used: windows.some(w => w.workspace_id === ws.id) }))
             }
             readonly property real slot: Math.round((zones.named ? 24 : 14) * zones.d)
@@ -911,7 +912,7 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property real extent: space.modelData.active ? strip.slot + Math.round((zones.named ? 8 : 10) * zones.d) : strip.slot
-                        readonly property int number: space.index + 1
+                        readonly property int number: space.modelData.idx ?? space.index + 1
                         width: zones.vertical ? zones.pieceSize : space.extent
                         height: zones.vertical ? space.extent : zones.pieceSize
                         Behavior on width { enabled: !zones.vertical; NumberAnimation { duration: IrisStyle.moveDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: IrisStyle.moveCurve } }
@@ -956,6 +957,43 @@ Item {
         }
     }
 
+    component WindowButton: Item {
+        id: button
+        property string glyph: ""
+        property string name: ""
+        property bool light: false
+        property bool danger: false
+        signal pressed()
+        width: Math.round(28 * zones.d)
+        height: zones.pieceSize
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.round(22 * zones.d)
+            height: width
+            radius: width / 2
+            color: button.danger ? IrisStyle.danger : button.light ? IrisStyle.inkOnLight : IrisStyle.text
+            opacity: area.pressed ? 0.3 : area.containsMouse ? 0.18 : 0
+            Behavior on opacity { NumberAnimation { duration: IrisStyle.duration(120); easing.type: IrisStyle.feedbackEasing } }
+        }
+        MaterialSymbol {
+            anchors.centerIn: parent
+            text: button.glyph
+            iconSize: Math.round(15 * zones.d)
+            color: button.danger && area.containsMouse ? IrisStyle.danger
+                : button.light ? IrisStyle.inkOnLightMuted : IrisStyle.textSecondary
+        }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: button.pressed()
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: button.name
+        Accessible.onPressAction: button.pressed()
+    }
+
     Component {
         id: windowEntry
         Item {
@@ -981,9 +1019,11 @@ Item {
             }
             readonly property real iconSize: Math.round(18 * zones.d)
             readonly property real pad: Math.round(8 * zones.d)
-            readonly property real maxTitle: Math.round(Math.min(280 * zones.d, zones.length * 0.22))
+            readonly property bool buttons: !zones.vertical && CompositorService.isNiri && (Config.options?.iris?.bar?.windowButtons ?? true)
+            readonly property real maxTitle: Math.round(Math.min(280 * zones.d, zones.length * (current.buttons ? 0.16 : 0.22)))
             implicitWidth: !current.window ? 0 : zones.vertical ? zones.pieceSize
                 : current.pad * 2 + current.iconSize + (label.text.length > 0 ? Math.round(8 * zones.d) + Math.min(current.maxTitle, label.implicitWidth) : 0)
+                    + (current.buttons ? lights.width + Math.round(6 * zones.d) : 0)
             implicitHeight: !current.window ? 0 : zones.vertical ? zones.pieceSize : zones.pieceSize
             SmartAppIcon {
                 id: icon
@@ -1008,6 +1048,33 @@ Item {
                 font.pixelSize: IrisStyle.typeLabel
                 font.weight: IrisStyle.weight(zones.named ? Font.DemiBold : Font.Medium)
                 elide: Text.ElideRight
+            }
+            Row {
+                id: lights
+                visible: current.buttons && current.window !== null
+                anchors.right: parent.right
+                anchors.rightMargin: Math.round(2 * zones.d)
+                anchors.verticalCenter: parent.verticalCenter
+                WindowButton {
+                    glyph: "remove"
+                    name: Translation.tr("Minimize")
+                    light: current.light
+                    onPressed: MinimizedWindows.minimize(current.window.id)
+                }
+                WindowButton {
+                    glyph: "crop_square"
+                    name: Translation.tr("Maximize")
+                    light: current.light
+                    onPressed: NiriService.maximizeWindow(current.window.id)
+                }
+                WindowButton {
+                    glyph: "close"
+                    name: Translation.tr("Close")
+                    light: current.light
+                    danger: true
+                    // Asks first when Close confirmation is on, as Mod+Q does.
+                    onPressed: Quickshell.execDetached([Quickshell.shellPath("scripts/inir"), "closeConfirm", "triggerWindow", String(current.window.id), String(current.window.app_id ?? "")])
+                }
             }
             Accessible.role: Accessible.StaticText
             Accessible.name: current.title

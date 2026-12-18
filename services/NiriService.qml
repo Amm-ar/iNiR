@@ -1553,6 +1553,11 @@ Singleton {
         return root.minimizeAvailable && send({ "Action": { "MinimizeWindow": { "id": windowId } } })
     }
 
+    // Fills the screen beside the bars, and back.
+    function maximizeWindow(windowId): bool {
+        return send({ "Action": { "MaximizeWindowToEdges": { "id": windowId } } })
+    }
+
     function closeWindow(windowId) {
         return send({
                         "Action": {
