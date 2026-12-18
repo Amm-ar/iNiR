@@ -142,6 +142,7 @@ Singleton {
                 property int gpuBefore: -1
                 property int cpuBefore: -1
                 property bool turboOff: false
+                property bool opacityOff: false
             }
 
             property JsonObject orbit: JsonObject {

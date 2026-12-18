@@ -1819,6 +1819,8 @@ JsonAdapter {
             property bool cpuTurbo: true // false turns turbo off. Needs the power helper
             property int cpuMaxMhz: 0 // the CPU's top clock; 0 leaves it. Needs the power helper
             property bool deviceSaving: false // idle PCI devices sleep, the sound card after 1 s. Needs the power helper
+            property bool solidWindows: false // see-through windows (inir opacity) turn solid
+            property bool noAnimations: false // Niri's window animations off
         }
     }
 

@@ -110,6 +110,10 @@ Singleton {
     readonly property bool controlNiriAnimations: Config.options?.gameMode?.disableNiriAnimations ?? true
 
     onControlNiriAnimationsChanged: if (CompositorService.niriNative) niriAnimDebounce.restart()
+    // The battery saver turns Niri's animations off the same way, while it saves.
+    readonly property bool _saverStill: PowerSaver.active && (PowerSaver.options?.noAnimations ?? false)
+    on_SaverStillChanged: if (CompositorService.niriNative) niriAnimDebounce.restart()
+    readonly property bool _niriStill: (root.active && root.controlNiriAnimations) || root._saverStill
 
     readonly property bool suppressNotifications: Config.options?.gameMode?.suppressNotifications ?? true
 
@@ -350,7 +354,7 @@ Singleton {
     function syncNiriAnimations(file: FileView): void {
         const before = file.text()
         let after = before.replace(/^[ \t]+off; \/\/ inir:game-mode\r?\n/m, "")
-        if (active && controlNiriAnimations) {
+        if (root._niriStill) {
             const block = /^(animations[ \t]*\{[ \t]*\r?\n(?:[ \t]*(?:\/\/[^\r\n]*)?\r?\n)*?)([ \t]+)(\/\/[ \t]*off[ \t]*)(\r?\n)([\s\S]*?)(?=^\})/m
             after = after.replace(block, (body, start, indent, placeholder, newline, rest) => {
                 const userOff = rest.split("\n").some(line => line.startsWith(indent)
@@ -369,7 +373,7 @@ Singleton {
         printErrors: false
         atomicWrites: true
         blockWrites: true
-        watchChanges: root.active && root.controlNiriAnimations
+        watchChanges: root._niriStill
         onFileChanged: reload()
         onLoaded: root.syncNiriAnimations(niriAnimationFile)
         onSaveFailed: error => console.warn("[GameMode] Could not update Niri animations:", error)

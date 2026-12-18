@@ -222,6 +222,22 @@ Scope {
         }
         OptionRow {
             width: parent.width
+            visible: PowerSaver.enabled && WindowOpacity.available
+            title: Translation.tr("See-through windows")
+            key: "solidWindows"
+            values: [true, false]
+            names: [Translation.tr("Solid"), Translation.tr("Keep")]
+        }
+        OptionRow {
+            width: parent.width
+            visible: PowerSaver.enabled && CompositorService.niriNative
+            title: Translation.tr("Window animations")
+            key: "noAnimations"
+            values: [true, false]
+            names: [Translation.tr("Off"), Translation.tr("Keep")]
+        }
+        OptionRow {
+            width: parent.width
             visible: PowerSaver.enabled && PowerSaver.helperInstalled
             title: Translation.tr("GPU speed")
             key: "gpuMaxMhz"

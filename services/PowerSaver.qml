@@ -9,7 +9,8 @@ import qs.modules.common
 import qs.services
 
 // What changes while the laptop runs on battery (battery.saver): power profile, the built-in screen's brightness,
-// shell effects, the GPU's and CPU's top clocks, CPU turbo and idle devices. Plugging in puts back only what this changed and nobody touched
+// shell effects, see-through windows, Niri's animations (GameMode writes them), the GPU's and CPU's top clocks,
+// CPU turbo and idle devices. Plugging in puts back only what this changed and nobody touched
 // since. The GPU clock and turbo need root: they are set only through the helper setup installs, so unplugging never
 // asks for a password.
 Singleton {
@@ -107,6 +108,18 @@ Singleton {
         }
 
         root._applyLimits()
+        root._solid()
+    }
+
+    // See-through windows go solid; plugging in brings them back unless they were turned on or off meanwhile.
+    function _solid(): void {
+        const st = Persistent.states.powerSaver
+        if (root.active && (root.options?.solidWindows ?? false)) {
+            if (WindowOpacity.available && WindowOpacity.on) { WindowOpacity.run(["off"]); st.opacityOff = true }
+        } else if (st.opacityOff) {
+            if (!WindowOpacity.on) WindowOpacity.run(["on"])
+            st.opacityOff = false
+        }
     }
 
     function _leave(): void {
@@ -122,6 +135,8 @@ Singleton {
         if (st.brightness >= 0 && m && Math.abs(m.brightness - st.dimmedTo) < 0.02) m.setBrightness(st.brightness)
 
         root._limits(false)
+        st.active = false
+        root._solid()
 
         st.profile = ""
         st.screen = ""
@@ -179,6 +194,7 @@ Singleton {
         function onCpuTurboChanged(): void { root._applyLimits() }
         function onCpuMaxMhzChanged(): void { root._applyLimits() }
         function onDeviceSavingChanged(): void { root._applyLimits() }
+        function onSolidWindowsChanged(): void { root._solid() }
     }
     function _run(args: var): void {
         root._queue = root._queue.concat([args])

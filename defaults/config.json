@@ -1014,7 +1014,9 @@
             "gpuMaxMhz": 0,
             "cpuTurbo": true,
             "cpuMaxMhz": 0,
-            "deviceSaving": false
+            "deviceSaving": false,
+            "solidWindows": false,
+            "noAnimations": false
         }
     },
     "calendar": {

@@ -48,7 +48,7 @@ status() {
     [ -f "$p/scaling_max_freq" ] && { out="cpu=$(($(cat "$p/scaling_max_freq") / 1000))/$(($(cat "$p/cpuinfo_max_freq") / 1000))"; break; }
   done
   gpu=$(gpu_files | head -n 1)
-  if [ -n "$gpu" ]; then set -- $gpu; out="gpu=$(cat "$1")/$(cat "$2")"; fi
+  if [ -n "$gpu" ]; then set -- $gpu; out="${out:+$out }gpu=$(cat "$1")/$(cat "$2")"; fi
   turbo=$(turbo_get)
   [ -n "$turbo" ] && out="${out:+$out }turbo=$turbo"
   [ -f "$saved" ] && out="${out:+$out }devices=save" || out="${out:+$out }devices=normal"

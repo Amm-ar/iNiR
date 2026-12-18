@@ -31,7 +31,9 @@ Singleton {
             }
         }
     }
+    // The compositor is known a moment after start.
     Component.onCompleted: root.run(["status"])
+    onAvailableChanged: root.run(["status"])
 
     IpcHandler {
         target: "opacity"
