@@ -306,6 +306,7 @@ JsonObject {
         property string shape: "auto" // "auto" (capsule when notched, else the bubbles' shape), "round", "squircle" or "square"
         property int satelliteGap: 6
         property int clockScale: 100 // resting clock and date size, %
+        property bool batteryTime: true // on battery, the bar's battery shows the time left beside its charge
         property string clockAccent: "highlight" // time separator and day number: "highlight", "accent", "wallpaper" or "plain"
         property int padding: 100 // room around the resting Island's content, %
         property int satelliteScale: 100 // bubbles beside the Island, % of its height

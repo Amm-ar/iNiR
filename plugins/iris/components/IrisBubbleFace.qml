@@ -74,7 +74,15 @@ Item {
     // The plate it lights keeps the bar's seat (above and below, and at its sides), which may differ from the marks' box.
     property real plateInset: root.contentInset
     property real plateSide: root.plateInset
-    readonly property bool inline: root.lane && (["notifications", "weather", "calendar", "updates", "vitals"].includes(root.kind) || root.kind === "visualizer" && !root.radialVisualizer)
+    // On battery, the battery reads on one line in a lane: its mark, the charge and how long it lasts.
+    readonly property bool batteryTimed: root.kind === "battery" && Battery.onBattery && Battery.timeToEmpty > 60
+        && (Config.options?.iris?.bar?.batteryTime ?? true)
+    readonly property string batteryLeft: {
+        const minutes = Math.round(Battery.timeToEmpty / 60), h = Math.floor(minutes / 60), m = minutes % 60
+        return h > 0 ? Translation.tr("%1h %2m").arg(h).arg(String(m).padStart(2, "0")) : Translation.tr("%1m").arg(m)
+    }
+    readonly property bool inline: root.lane && (["notifications", "weather", "calendar", "updates", "vitals"].includes(root.kind)
+        || root.batteryTimed || root.kind === "visualizer" && !root.radialVisualizer)
     readonly property real laneWidth: root.inline ? Math.max(root.height, (faceLoader.item?.implicitWidth ?? 0) + 2 * Math.round(8 * root.d)) : root.height
     // What this piece opened (its card, its page, the Control Center) is showing: the plate stays lit, as a menu bar item does.
     property bool open: false
@@ -1166,8 +1174,16 @@ Item {
                         tint: root.vitalsState
                         progress: root.vitalsLoad
                     }
+                    IrisBatteryMark {
+                        visible: root.kind === "battery"
+                        anchors.verticalCenter: parent.verticalCenter
+                        markHeight: Math.round(9 * root.d)
+                        level: Math.max(0, Math.min(1, Battery.percentage))
+                        tint: Battery.isCritical ? root.dangerInk : Battery.isLow ? root.legible(IrisStyle.warning, 3) : root.ink
+                        frame: root.inkFaint
+                    }
                     Glyph {
-                        visible: root.kind !== "calendar" && root.kind !== "vitals"
+                        visible: root.kind !== "calendar" && root.kind !== "vitals" && root.kind !== "battery"
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.kind === "notifications" ? IrisPieces.glyphOf("notifications", inlineFace.count > 0 ? "notifications_active" : "")
                             : root.kind === "weather" ? (Icons.getWeatherIcon(Weather.data?.wCode, Weather.isNightNow()) ?? "cloud")
@@ -1187,16 +1203,28 @@ Item {
                         readonly property string figure: root.kind === "weather" ? inlineBodyItem.degrees
                             : root.kind === "calendar" ? String(DateTime.clock.date.getDate())
                             : root.kind === "vitals" ? Math.round(root.vitalsLoad * 100) + "%"
+                            : root.kind === "battery" ? Math.round(Battery.percentage * 100) + "%"
                             : inlineFace.count > 99 ? "99+" : inlineFace.count > 0 ? String(inlineFace.count) : ""
                         visible: figure.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         text: figure
                         color: root.kind === "notifications" ? root.alertInk : root.kind === "calendar" ? root.highlight
-                            : root.kind === "vitals" && root.vitalsLoad > 0.6 ? root.vitalsState : root.ink
+                            : root.kind === "vitals" && root.vitalsLoad > 0.6 ? root.vitalsState
+                            : root.kind === "battery" && Battery.isLow ? (Battery.isCritical ? root.dangerInk : root.legible(IrisStyle.warning, 3)) : root.ink
                         font.family: IrisStyle.fontNumbers
                         font.features: ({ "tnum": 1 })
                         font.pixelSize: IrisStyle.typeLabel
                         font.weight: IrisStyle.weight(Font.Bold)
+                    }
+                    FaceText {
+                        visible: root.kind === "battery"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.batteryLeft
+                        color: root.inkMuted
+                        font.family: IrisStyle.fontNumbers
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: IrisStyle.typeLabel
+                        font.weight: IrisStyle.weight(Font.Medium)
                     }
                 }
             }

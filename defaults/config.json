@@ -2093,6 +2093,7 @@
             "shape": "auto",
             "satelliteGap": 6,
             "clockScale": 100,
+            "batteryTime": true,
             "clockAccent": "highlight",
             "padding": 100,
             "satelliteScale": 100,
