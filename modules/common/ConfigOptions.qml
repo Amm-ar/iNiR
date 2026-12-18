@@ -1817,6 +1817,8 @@ JsonAdapter {
             property bool lightShell: true // effects off, as performance.lowPower does
             property int gpuMaxMhz: 0 // the GPU's top clock; 0 leaves it. Needs the power helper setup installs
             property bool cpuTurbo: true // false turns turbo off. Needs the power helper
+            property int cpuMaxMhz: 0 // the CPU's top clock; 0 leaves it. Needs the power helper
+            property bool deviceSaving: false // idle PCI devices sleep, the sound card after 1 s. Needs the power helper
         }
     }
 

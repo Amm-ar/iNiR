@@ -1,12 +1,17 @@
 #!/bin/sh
-# Cap the integrated GPU's top clock, switch CPU turbo and quiet a ThinkPad fan, for the shell's power settings. Setup installs a root-owned
+# Cap the integrated GPU's and the CPU's top clocks, switch CPU turbo, let idle devices sleep and quiet a ThinkPad fan, for the shell's power settings. Setup installs a root-owned
 # copy that polkit lets an active session run without a password (org.inir.power.set-limits). The files it writes
 # are found here, never passed in; "max" and "on" give back what the hardware allows.
 set -eu
 
-usage() { echo "usage: inir-power-limits gpu <MHz|max> | turbo <on|off> | fan <auto|quiet|off> | status" >&2; exit 2; }
+usage() { echo "usage: inir-power-limits gpu <MHz|max> | cpu <MHz|max> | turbo <on|off> | devices <save|normal> | fan <auto|quiet|off> | status" >&2; exit 2; }
 fan=/proc/acpi/ibm/fan
 hwmon=/sys/class/hwmon
+cpufreq=/sys/devices/system/cpu/cpufreq
+pci=/sys/bus/pci/devices
+audio=/sys/module/snd_hda_intel/parameters/power_save
+# What `devices save` changed, to put back: PCI devices it let sleep, and the sound card's old idle delay.
+saved=/run/inir-power-devices
 fan_off_max=65 # °C: a fan is never stopped, or kept stopped, at or above this
 
 # The CPU package in whole °C, nothing when it can't be read.
@@ -39,10 +44,14 @@ turbo_get() {
 
 status() {
   out=
+  for p in "$cpufreq"/policy[0-9]*; do
+    [ -f "$p/scaling_max_freq" ] && { out="cpu=$(($(cat "$p/scaling_max_freq") / 1000))/$(($(cat "$p/cpuinfo_max_freq") / 1000))"; break; }
+  done
   gpu=$(gpu_files | head -n 1)
   if [ -n "$gpu" ]; then set -- $gpu; out="gpu=$(cat "$1")/$(cat "$2")"; fi
   turbo=$(turbo_get)
   [ -n "$turbo" ] && out="${out:+$out }turbo=$turbo"
+  [ -f "$saved" ] && out="${out:+$out }devices=save" || out="${out:+$out }devices=normal"
   [ -r "$fan" ] && out="${out:+$out }fan=$(sed -n 's/^level:[[:space:]]*//p' "$fan")"
   echo "$out"
 }
@@ -64,6 +73,48 @@ case "$1" in
       [ "$want" -lt "$(cat "$min")" ] && want=$(cat "$min")
       printf '%s' "$want" > "$max"
     done ;;
+  cpu)
+    [ "$#" -eq 2 ] || usage
+    case "$2" in max) ;; ''|*[!0-9]*) usage ;; *) [ "${#2}" -le 5 ] || usage ;; esac
+    found=
+    for p in "$cpufreq"/policy[0-9]*; do
+      [ -f "$p/scaling_max_freq" ] || continue
+      found=1
+      top=$(cat "$p/cpuinfo_max_freq"); low=$(cat "$p/cpuinfo_min_freq")
+      [ "$2" = max ] && want=$top || want=$(($2 * 1000))
+      [ "$want" -gt "$top" ] && want=$top
+      [ "$want" -lt "$low" ] && want=$low
+      printf '%s' "$want" > "$p/scaling_max_freq"
+    done
+    [ -n "$found" ] || { echo "no CPU with a clock limit" >&2; exit 1; } ;;
+  devices)
+    # Like TLP on battery: PCI devices kept awake are let sleep when idle, and the sound card after 1 s.
+    [ "$#" -eq 2 ] || usage
+    case "$2" in
+      save)
+        [ -f "$saved" ] && { status; exit 0; }
+        : > "$saved.new"
+        for d in "$pci"/*; do
+          [ "$(cat "$d/power/control" 2>/dev/null)" = on ] || continue
+          printf 'auto' > "$d/power/control" 2>/dev/null && echo "pci ${d##*/}" >> "$saved.new"
+        done
+        if [ -w "$audio" ] && [ "$(cat "$audio")" != 1 ]; then
+          echo "audio $(cat "$audio")" >> "$saved.new"; printf '1' > "$audio"
+        fi
+        mv "$saved.new" "$saved" ;;
+      normal)
+        [ -f "$saved" ] || { status; exit 0; }
+        while read -r kind what; do
+          case "$kind:$what" in
+            pci:*/*|pci:*..*) ;;
+            pci:?*) [ -f "$pci/$what/power/control" ] && printf 'on' > "$pci/$what/power/control" 2>/dev/null || true ;;
+            audio:*[!0-9-]*) ;;
+            audio:?*) [ -w "$audio" ] && printf '%s' "$what" > "$audio" ;;
+          esac
+        done < "$saved"
+        rm -f "$saved" ;;
+      *) usage ;;
+    esac ;;
   turbo)
     [ "$#" -eq 2 ] || usage
     case "$2" in on|off) ;; *) usage ;; esac

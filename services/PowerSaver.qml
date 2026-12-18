@@ -9,7 +9,7 @@ import qs.modules.common
 import qs.services
 
 // What changes while the laptop runs on battery (battery.saver): power profile, the built-in screen's brightness,
-// shell effects, the GPU's top clock and CPU turbo. Plugging in puts back only what this changed and nobody touched
+// shell effects, the GPU's and CPU's top clocks, CPU turbo and idle devices. Plugging in puts back only what this changed and nobody touched
 // since. The GPU clock and turbo need root: they are set only through the helper setup installs, so unplugging never
 // asks for a password.
 Singleton {
@@ -29,7 +29,7 @@ Singleton {
     IpcHandler {
         target: "powerSaver"
 
-        /// Print whether it is on, whether it is applied now, and the GPU and turbo limits
+        /// Print whether it is on, whether it is applied now, and the GPU, CPU, turbo and device limits
         function status(): string {
             const on = root.enabled ? (root.active ? "on, applied (on battery)" : "on, waiting for battery") : "off"
             return root.limits.length > 0 ? `${on}; ${root.limits}` : on
@@ -156,12 +156,29 @@ Singleton {
             root._run(["turbo", "on"])
             st.turboOff = false
         }
+        // After turbo: while it is off the kernel holds the CPU under its base clock, and a cap put back too early stays there.
+        const cpu = root.options?.cpuMaxMhz ?? 0
+        const cpuNow = Number(/cpu=(\d+)/.exec(root.limits)?.[1] ?? -1)
+        if (on && cpu > 0 && cpuNow > 0) {
+            if (st.cpuBefore < 0) st.cpuBefore = cpuNow
+            root._run(["cpu", String(Math.min(cpu, st.cpuBefore))])
+        } else if (st.cpuBefore > 0) {
+            root._run(["cpu", String(st.cpuBefore)])
+            st.cpuBefore = -1
+        }
+        if (on && (root.options?.deviceSaving ?? false)) {
+            if (/devices=normal/.test(root.limits)) root._run(["devices", "save"])
+        } else if (/devices=save/.test(root.limits)) {
+            root._run(["devices", "normal"])
+        }
     }
     // Changed while unplugged: the limits follow now, not at the next unplug.
     Connections {
         target: root.active ? root.options : null
         function onGpuMaxMhzChanged(): void { root._applyLimits() }
         function onCpuTurboChanged(): void { root._applyLimits() }
+        function onCpuMaxMhzChanged(): void { root._applyLimits() }
+        function onDeviceSavingChanged(): void { root._applyLimits() }
     }
     function _run(args: var): void {
         root._queue = root._queue.concat([args])

@@ -140,6 +140,7 @@ Singleton {
                 property real brightness: -1
                 property real dimmedTo: -1
                 property int gpuBefore: -1
+                property int cpuBefore: -1
                 property bool turboOff: false
             }
 

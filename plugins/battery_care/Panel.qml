@@ -201,13 +201,15 @@ Scope {
         Label {
             width: parent.width
             text: Translation.tr("On battery") + " · " + (!PowerSaver.enabled ? Translation.tr("off")
-                : PowerSaver.active ? Translation.tr("saving now") : Translation.tr("on when unplugged"))
+                : PowerSaver.active ? Translation.tr("saving now") : Translation.tr("waiting for battery"))
         }
         Button {
             width: parent.width
             height: 44
             selected: PowerSaver.enabled
-            text: PowerSaver.enabled ? Translation.tr("Battery saver on") : Translation.tr("Battery saver off")
+            text: !PowerSaver.enabled ? Translation.tr("Battery saver off")
+                : PowerSaver.active ? Translation.tr("Battery saver on · saving now")
+                : Translation.tr("Battery saver on · starts when you unplug")
             onClicked: Config.setNestedValue("battery.saver.enable", !PowerSaver.enabled)
         }
         OptionRow {
@@ -225,6 +227,27 @@ Scope {
             key: "gpuMaxMhz"
             values: [0, 1000, 800, 600]
             names: [Translation.tr("No cap"), "1000 MHz", "800 MHz", "600 MHz"]
+        }
+        OptionRow {
+            width: parent.width
+            visible: PowerSaver.enabled && PowerSaver.helperInstalled && /cpu=/.test(PowerSaver.limits)
+            title: Translation.tr("CPU speed")
+            key: "cpuMaxMhz"
+            values: [0, 2000, 1600, 1200]
+            names: [Translation.tr("No cap"), "2.0 GHz", "1.6 GHz", "1.2 GHz"]
+        }
+        OptionRow {
+            width: parent.width
+            visible: PowerSaver.enabled && PowerSaver.helperInstalled && /devices=/.test(PowerSaver.limits)
+            title: Translation.tr("Idle devices sleep")
+            key: "deviceSaving"
+            values: [true, false]
+            names: [Translation.tr("On"), Translation.tr("Off")]
+        }
+        Label {
+            width: parent.width
+            visible: PowerSaver.enabled && PowerSaver.helperInstalled && !/cpu=/.test(PowerSaver.limits)
+            text: Translation.tr("CPU speed and idle devices appear once the updated power helper is installed")
         }
         OptionRow {
             width: parent.width

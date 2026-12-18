@@ -1012,7 +1012,9 @@
             "brightness": 40,
             "lightShell": true,
             "gpuMaxMhz": 0,
-            "cpuTurbo": true
+            "cpuTurbo": true,
+            "cpuMaxMhz": 0,
+            "deviceSaving": false
         }
     },
     "calendar": {
