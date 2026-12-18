@@ -2900,6 +2900,59 @@
    ]
   },
   {
+   "name": "opacity",
+   "family": "shared",
+   "description": "See-through windows on Niri.",
+   "notes": "",
+   "example": "inir opacity less",
+   "functions": [
+    {
+     "name": "status",
+     "args": [],
+     "description": "How see-through windows are: on|off, how opaque, and for which windows",
+     "values": []
+    },
+    {
+     "name": "more",
+     "args": [],
+     "description": "5% more opaque",
+     "values": []
+    },
+    {
+     "name": "less",
+     "args": [],
+     "description": "5% more see-through",
+     "values": []
+    },
+    {
+     "name": "set",
+     "args": [
+      "value"
+     ],
+     "description": "An exact opacity, 0.5 to 1 (or 50% to 100%)",
+     "values": []
+    },
+    {
+     "name": "toggle",
+     "args": [],
+     "description": "Turn see-through windows on or off, keeping the value",
+     "values": []
+    },
+    {
+     "name": "all",
+     "args": [],
+     "description": "Every window see-through, focused or not",
+     "values": []
+    },
+    {
+     "name": "unfocused",
+     "args": [],
+     "description": "Only windows without focus see-through",
+     "values": []
+    }
+   ]
+  },
+  {
    "name": "mobile",
    "family": "shared",
    "description": "Mobile data: signal, carrier, on and off, carrier profiles and SIM slots.",

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""See-through windows on Niri: the one rule in config.d/30-window-rules.kdl that sets every window's opacity.
+
+  inir-window-opacity status        on|off, how opaque, and for which windows
+  inir-window-opacity more|less     5% more or less opaque (it turns on if off)
+  inir-window-opacity set 0.85      an exact value, 0.5 to 1
+  inir-window-opacity toggle|on|off the effect on or off, keeping the value
+  inir-window-opacity all|unfocused every window, or only those without focus
+
+Niri reloads the file itself. Its state sits in the rule's first line: // inir-opacity <value> <on|off> <all|unfocused>
+"""
+import os
+import re
+import sys
+
+PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "niri/config.d/30-window-rules.kdl")
+# The rule Niri ships: unfocused windows at 0.9.
+OLD = re.compile(r"(// Dim unfocused windows[^\n]*\n)?window-rule \{\n\s*match is-active=false\n\s*opacity ([0-9.]+)\n\}\n")
+OURS = re.compile(r"// inir-opacity ([0-9.]+) (on|off) (all|unfocused)\n(?:.*\n)*?\}\n")
+
+
+def block(value, on, scope):
+    rule = ["window-rule {"]
+    if scope == "unfocused":
+        rule.append("    match is-active=false")
+    rule.append(f"    opacity {value if on else 1.0}")
+    rule.append("}")
+    return f"// inir-opacity {value} {'on' if on else 'off'} {scope}\n" + "\n".join(rule) + "\n"
+
+
+def main(args):
+    try:
+        text = open(PATH).read()
+    except OSError:
+        return print(f"no {PATH}", file=sys.stderr) or 1
+    found = OURS.search(text)
+    if found:
+        value, on, scope, span = float(found[1]), found[2] == "on", found[3], found.span()
+    elif old := OLD.search(text):
+        value, on, scope, span = float(old[2]), True, "unfocused", old.span()
+    else:
+        # No rule to take over: ours goes before the per-app ones, so theirs still win.
+        at = text.find("window-rule {")
+        value, on, scope, span = 0.9, False, "all", (max(at, 0), max(at, 0))
+    command = args[0] if args else "status"
+    if command == "more" or command == "less":
+        value = value + (0.05 if command == "more" else -0.05) if on else value
+        on = True
+    elif command == "set" and len(args) > 1:
+        try:
+            value, on = float(args[1].rstrip("%")) / (100 if args[1].endswith("%") or float(args[1].rstrip("%")) > 1 else 1), True
+        except ValueError:
+            return print("set takes a value from 0.5 to 1", file=sys.stderr) or 1
+    elif command in ("toggle", "on", "off"):
+        on = not on if command == "toggle" else command == "on"
+    elif command in ("all", "unfocused"):
+        scope, on = command, True
+    elif command != "status":
+        return print(__doc__.strip().split("\n\n")[1], file=sys.stderr) or 1
+    value = round(min(1.0, max(0.5, value)), 2)
+    if command != "status":
+        new = text[:span[0]] + block(value, on, scope) + ("\n" if not found and not OLD.search(text) else "") + text[span[1]:]
+        if new != text:
+            tmp = PATH + ".inir-tmp"
+            with open(tmp, "w") as out:
+                out.write(new)
+            os.replace(tmp, PATH)
+    print(f"{'on' if on else 'off'} {round(value * 100)}% {scope}")
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

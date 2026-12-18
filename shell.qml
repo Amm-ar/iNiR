@@ -74,6 +74,7 @@ ShellRoot {
     property var _mobileDataService
     property var _mobileMessagesService
     property var _hotspotService
+    property var _windowOpacityService
     property var _touchGesturesService
     property var _niriAnimationPresetsService
     property var _calendarSyncService
@@ -100,6 +101,7 @@ ShellRoot {
         root._mobileDataService = MobileData
         root._mobileMessagesService = MobileMessages
         root._hotspotService = Hotspot
+        root._windowOpacityService = WindowOpacity
         root._touchGesturesService = TouchGestures
         root._niriAnimationPresetsService = NiriAnimationPresets
         if (!Plugins.flag(Plugins.active, "lazyServices")) {
